@@ -297,6 +297,39 @@ exports.recordatorioAntesDelServicio = onSchedule("every 15 minutes", async () =
 });
 
 /**
+ * Se dispara al editar a mano `config/version` desde Firebase Console
+ * (ver `firestore.rules` — ese documento nunca lo escribe la app) al
+ * publicar un release nuevo. Le pega a TODOS los dispositivos de TODOS
+ * los equipos (a diferencia de `tokensDelEquipo`, que es por equipo),
+ * por eso usa `collectionGroup` sobre `miembros` en vez de la colección
+ * de un equipo puntual.
+ *
+ * El aviso "en la app" persistente (para quien tenga notificaciones
+ * apagadas, o no haya conexión justo en ese momento) es
+ * `ActualizacionService`/`BannerActualizacion` del lado del cliente —
+ * este push es el refuerzo inmediato, no el único camino.
+ */
+exports.onNuevaVersionPublicada = onDocumentWritten("config/version", async (event) => {
+  const despues = event.data.after.exists ? event.data.after.data() : null;
+  const version = despues?.version;
+  if (!version) return;
+
+  const antes = event.data.before.exists ? event.data.before.data() : null;
+  if (antes?.version === version) return; // ya se avisó esta versión
+
+  const snapshot = await db.collectionGroup("miembros").get();
+  const tokens = snapshot.docs.map((doc) => doc.data().fcmToken).filter(Boolean);
+  await notificar(
+    tokens,
+    {
+      title: "⬆️ Nueva actualización disponible",
+      body: despues.notas || `Ya podés actualizar Unísono a la versión ${version}.`,
+    },
+    { tipo: "actualizacion_disponible", version },
+  );
+});
+
+/**
  * Mismo chequeo que `esLiderDeEquipo` de `firestore.rules`, pero del
  * lado de la función: no alcanza con las reglas porque esta función no
  * escribe en `canciones` (eso lo sigue haciendo el cliente, con los

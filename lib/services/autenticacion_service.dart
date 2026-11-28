@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 /// Envoltorio sobre `FirebaseAuth` para las pantallas de Acceso (Splash,
 /// Login, Crear cuenta, Recuperar contraseña). Traduce los códigos de
@@ -63,7 +64,45 @@ class AutenticacionService {
     }
   }
 
-  Future<void> cerrarSesion() => _auth.signOut();
+  /// "Continuar con Google" en Login — a diferencia de
+  /// email+contraseña, no hace falta un paso de "Crear cuenta" separado:
+  /// `signInWithCredential` crea la cuenta sola la primera vez que ese
+  /// Google aparece, y entra directo las veces siguientes.
+  ///
+  /// Requiere que el proveedor Google esté habilitado en Firebase
+  /// Console y el SHA-1 del certificado de firma cargado ahí (ver
+  /// README) — sin eso, Google Sign-In falla con un error nativo
+  /// (`ApiException: 10`) que cae en el catch genérico de abajo.
+  /// `false` significa que canceló el selector de cuenta de Google —
+  /// no es un error, pero quien llama necesita distinguirlo de un
+  /// inicio de sesión real para no navegar como si hubiera entrado.
+  Future<bool> iniciarSesionConGoogle() async {
+    try {
+      final cuentaGoogle = await GoogleSignIn().signIn();
+      if (cuentaGoogle == null) return false;
+      final credencialesGoogle = await cuentaGoogle.authentication;
+      final credencial = GoogleAuthProvider.credential(
+        accessToken: credencialesGoogle.accessToken,
+        idToken: credencialesGoogle.idToken,
+      );
+      await _auth.signInWithCredential(credencial);
+      return true;
+    } on FirebaseAuthException catch (e) {
+      throw AutenticacionExcepcion(_mensaje(e.code));
+    } catch (_) {
+      throw const AutenticacionExcepcion(
+        'No se pudo iniciar sesión con Google. Probá de nuevo.',
+      );
+    }
+  }
+
+  /// También cierra la sesión de Google si se entró con ese método —
+  /// sin esto, el selector de cuentas de Google se salta derecho a la
+  /// misma cuenta la próxima vez, sin dejar elegir otra.
+  Future<void> cerrarSesion() async {
+    await GoogleSignIn().signOut();
+    await _auth.signOut();
+  }
 
   static String _mensaje(String codigo) => switch (codigo) {
         'invalid-email' => 'Ese correo no parece válido.',

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app_alabanzas/core/theme/app_theme.dart';
+import 'package:app_alabanzas/services/actualizacion_service.dart';
 import 'package:app_alabanzas/services/autenticacion_service.dart';
 import 'package:app_alabanzas/services/firestore_service.dart';
 import 'package:app_alabanzas/services/conectividad_service.dart';
@@ -81,6 +82,7 @@ class _AppConProviders extends StatelessWidget {
     return MultiProvider(
       providers: [
         Provider<AutenticacionService>(create: (_) => AutenticacionService()),
+        Provider<ActualizacionService>(create: (_) => ActualizacionService()),
         ChangeNotifierProvider<PreferenciasService>.value(value: preferencias),
         Provider<FotoPerfilService>(create: (_) => FotoPerfilService()),
         Provider<ConectividadService>(create: (_) => ConectividadService()),
