@@ -24,7 +24,7 @@ import 'package:app_alabanzas/screens/acceso/elegir_equipo_screen.dart';
 import 'package:app_alabanzas/screens/contenido/principal_shell_screen.dart';
 import 'package:app_alabanzas/services/autenticacion_service.dart';
 import 'package:app_alabanzas/services/notificaciones_service.dart';
-import 'package:app_alabanzas/widgets/logo_unisono.dart';
+import 'package:app_alabanzas/widgets/espera_con_aviso.dart';
 
 /// Entre Splash y el resto de la app: resuelve a qué equipo pertenece
 /// esta cuenta (`usuarioEquipo/{uid}`) y recién ahí arma los providers
@@ -60,8 +60,16 @@ class _ResolverEquipoScreenState extends State<ResolverEquipoScreen> {
     return FutureBuilder<({String equipoId, String miembroId})?>(
       future: _futuro,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(body: Center(child: LogoUnisono(tamano: 56)));
+        // `hasError`, no solo `connectionState != done`: sin esto, si
+        // `_resolver()` termina en una excepción (ej. agotó también el
+        // último plazo de `get_con_respaldo`, red realmente rota) el
+        // código caía al `resultado == null` de abajo y mandaba a
+        // "Crear o unirse a un equipo" como si esta cuenta no
+        // perteneciera a ninguno — mintiéndole a alguien que sí tiene
+        // equipo pero cuya lectura falló.
+        if (snapshot.connectionState != ConnectionState.done ||
+            snapshot.hasError) {
+          return Scaffold(body: EsperaConAviso(onReintentar: _reintentar));
         }
         final resultado = snapshot.data;
         if (resultado == null) {
@@ -94,8 +102,14 @@ class _ProveedoresDeEquipo extends StatefulWidget {
 }
 
 class _ProveedoresDeEquipoState extends State<_ProveedoresDeEquipo> {
-  late final Future<Equipo?> _equipoFuturo =
+  late Future<Equipo?> _equipoFuturo = _cargarEquipo();
+
+  Future<Equipo?> _cargarEquipo() =>
       context.read<EquipoRepository>().fetchById(widget.equipoId);
+
+  void _reintentar() {
+    setState(() => _equipoFuturo = _cargarEquipo());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,7 +118,7 @@ class _ProveedoresDeEquipoState extends State<_ProveedoresDeEquipo> {
       future: _equipoFuturo,
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
-          return const Scaffold(body: Center(child: LogoUnisono(tamano: 56)));
+          return Scaffold(body: EsperaConAviso(onReintentar: _reintentar));
         }
         return MultiProvider(
           providers: [
