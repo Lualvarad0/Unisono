@@ -73,15 +73,35 @@ class _ResolverEquipoScreenState extends State<ResolverEquipoScreen> {
   }
 }
 
-class _ProveedoresDeEquipo extends StatelessWidget {
+/// `StatefulWidget` y no `Stateless` a propósito: el `Future` de
+/// `fetchById` se guarda una sola vez en `late _equipoFuturo` (mismo
+/// truco que `_futuro` en `_ResolverEquipoScreenState` arriba — `late`
+/// difiere la llamada a `context.read` hasta el primer `build`, ya con
+/// el `State` montado). Antes se llamaba a `fetchById` directo adentro
+/// de `build()`: cualquier rebuild de este widget (por ejemplo, si algo
+/// más arriba en el árbol — Splash, tema, lo que sea — fuerza un
+/// rebuild) creaba un `Future` nuevo en cada pasada, lo que reiniciaba
+/// este `FutureBuilder` a `waiting` y reemplazaba a `PrincipalShellScreen`
+/// (y todo lo que hubiera navegado adentro) por la pantalla de carga —
+/// así parecía que la navegación "te sacaba" sola al medio de nada.
+class _ProveedoresDeEquipo extends StatefulWidget {
   const _ProveedoresDeEquipo({required this.equipoId});
 
   final String equipoId;
 
   @override
+  State<_ProveedoresDeEquipo> createState() => _ProveedoresDeEquipoState();
+}
+
+class _ProveedoresDeEquipoState extends State<_ProveedoresDeEquipo> {
+  late final Future<Equipo?> _equipoFuturo =
+      context.read<EquipoRepository>().fetchById(widget.equipoId);
+
+  @override
   Widget build(BuildContext context) {
+    final equipoId = widget.equipoId;
     return FutureBuilder<Equipo?>(
-      future: context.read<EquipoRepository>().fetchById(equipoId),
+      future: _equipoFuturo,
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const Scaffold(body: Center(child: LogoUnisono(tamano: 56)));
