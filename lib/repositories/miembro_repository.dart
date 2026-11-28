@@ -1,5 +1,6 @@
 import 'package:app_alabanzas/core/firestore/equipo_collections.dart';
 import 'package:app_alabanzas/core/firestore/firestore_repository.dart';
+import 'package:app_alabanzas/core/firestore/get_con_respaldo.dart';
 import 'package:app_alabanzas/models/miembro.dart';
 
 /// Acceso a la subcolección `equipos/{equipoId}/miembros`.
@@ -16,8 +17,9 @@ class MiembroRepository extends FirestoreRepository<Miembro> {
   /// si existe, DENTRO de este equipo. Para saber en qué equipo buscar en
   /// primer lugar, ver `UsuarioEquipoRepository`.
   Future<Miembro?> buscarPorUid(String uid) async {
-    final resultado =
-        await collection.where('uid', isEqualTo: uid).limit(1).get();
+    final resultado = await consultarConRespaldo(
+      collection.where('uid', isEqualTo: uid).limit(1),
+    );
     if (resultado.docs.isEmpty) return null;
     return resultado.docs.first.data();
   }
@@ -35,7 +37,8 @@ class MiembroRepository extends FirestoreRepository<Miembro> {
   /// pudiera devolver un documento ajeno se rechaza entera, no se
   /// recorta sola.
   Future<List<Miembro>> fetchSinReclamar() async {
-    final resultado = await collection.where('uid', isNull: true).get();
+    final resultado =
+        await consultarConRespaldo(collection.where('uid', isNull: true));
     return resultado.docs.map((doc) => doc.data()).toList();
   }
 }

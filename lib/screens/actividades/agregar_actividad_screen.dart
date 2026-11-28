@@ -11,6 +11,7 @@ import 'package:app_alabanzas/screens/actividades/actividad_utils.dart';
 import 'package:app_alabanzas/screens/actividades/detalle_actividad_screen.dart';
 import 'package:app_alabanzas/widgets/acciones_dialogo.dart';
 import 'package:app_alabanzas/widgets/encabezado_seccion.dart';
+import 'package:app_alabanzas/widgets/espera_con_aviso.dart';
 import 'package:app_alabanzas/widgets/selector_tonalidad.dart';
 
 /// Crear, editar o duplicar una Actividad: nombre, fecha/hora, y el
@@ -193,7 +194,7 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
         future: _datosFuturo,
         builder: (context, snapshot) {
           if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
+            return const EsperaConAviso();
           }
           final datos = snapshot.data!;
           final cancionPorId = {for (final c in datos.canciones) c.id: c};
