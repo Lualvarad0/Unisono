@@ -9,6 +9,7 @@ import 'package:app_alabanzas/repositories/miembro_repository.dart';
 import 'package:app_alabanzas/screens/equipo/invitar_miembro_screen.dart';
 import 'package:app_alabanzas/services/autenticacion_service.dart';
 import 'package:app_alabanzas/widgets/acciones_dialogo.dart';
+import 'package:app_alabanzas/widgets/espera_con_aviso.dart';
 import 'package:app_alabanzas/widgets/visor_foto.dart';
 
 /// "Mi equipo": la lista de integrantes con sus roles. Cualquiera la puede
@@ -48,7 +49,7 @@ class EquipoScreen extends StatelessWidget {
             stream: context.read<Repositorio<Miembro>>().watchAll(),
             builder: (context, snapshot) {
               if (!snapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
+                return const EsperaConAviso();
               }
               final integrantes = [...snapshot.data!]
                 ..sort((a, b) => a.nombre.compareTo(b.nombre));

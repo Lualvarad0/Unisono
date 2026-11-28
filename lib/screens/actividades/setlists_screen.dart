@@ -9,6 +9,7 @@ import 'package:app_alabanzas/services/autenticacion_service.dart';
 import 'package:app_alabanzas/screens/actividades/actividad_utils.dart';
 import 'package:app_alabanzas/screens/actividades/agregar_actividad_screen.dart';
 import 'package:app_alabanzas/screens/actividades/detalle_actividad_screen.dart';
+import 'package:app_alabanzas/widgets/espera_con_aviso.dart';
 import 'package:app_alabanzas/widgets/selector_segmentado.dart';
 
 /// Recorte por fecha de la pestaña Setlists — `todas` conserva la vista
@@ -73,7 +74,7 @@ class _SetlistsScreenState extends State<SetlistsScreen> {
                 context.read<ActividadRepository>().watchOrdenadasPorFecha(),
             builder: (context, snapshot) {
               if (!snapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
+                return const EsperaConAviso();
               }
               final actividades = snapshot.data!;
               if (actividades.isEmpty) {

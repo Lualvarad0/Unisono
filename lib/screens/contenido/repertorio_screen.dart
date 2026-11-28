@@ -11,6 +11,7 @@ import 'package:app_alabanzas/repositories/favorita_repository.dart';
 import 'package:app_alabanzas/screens/contenido/agregar_alabanza_screen.dart';
 import 'package:app_alabanzas/screens/contenido/detalle_alabanza_screen.dart';
 import 'package:app_alabanzas/widgets/dialogo_nuevo_genero.dart';
+import 'package:app_alabanzas/widgets/espera_con_aviso.dart';
 
 /// Color neutro para los cuadros que no son "un género de verdad" —
 /// "Sin género" y "+ Nuevo género" — para que no compitan por un lugar
@@ -190,8 +191,7 @@ class _RepertorioScreenState extends State<RepertorioScreen> {
                               context.read<Repositorio<Cancion>>().watchAll(),
                           builder: (context, snapshotCanciones) {
                             if (!snapshotCanciones.hasData) {
-                              return const Center(
-                                  child: CircularProgressIndicator());
+                              return const EsperaConAviso();
                             }
                             final todas = snapshotCanciones.data!;
 
