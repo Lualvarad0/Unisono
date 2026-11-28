@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:app_alabanzas/core/firestore/get_con_respaldo.dart';
 import 'package:app_alabanzas/core/firestore/repositorio.dart';
 
 /// Implementación con Firestore de [Repositorio]. Ritmo, Artista, Canción,
@@ -34,13 +35,13 @@ class FirestoreRepository<T> implements Repositorio<T> {
 
   @override
   Future<List<T>> fetchAll() async {
-    final snapshot = await collection.get();
+    final snapshot = await consultarConRespaldo(collection);
     return snapshot.docs.map((doc) => doc.data()).toList();
   }
 
   @override
   Future<T?> fetchById(String id) async {
-    final doc = await collection.doc(id).get();
+    final doc = await leerConRespaldo(collection.doc(id));
     return doc.data();
   }
 
