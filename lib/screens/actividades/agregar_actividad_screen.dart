@@ -48,7 +48,7 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
   late DateTime _fecha;
   late List<SetlistEntry> _entradas;
   bool _guardando = false;
-  late final Future<_DatosFormulario> _datosFuturo;
+  late Future<_DatosFormulario> _datosFuturo;
 
   @override
   void initState() {
@@ -85,6 +85,10 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
     final canciones = await cancionRepositorio.fetchAll();
     final miembros = await miembroRepositorio.fetchAll();
     return (canciones: canciones, miembros: miembros);
+  }
+
+  void _reintentarCarga() {
+    setState(() => _datosFuturo = _cargarDatos());
   }
 
   @override
@@ -194,7 +198,7 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
         future: _datosFuturo,
         builder: (context, snapshot) {
           if (!snapshot.hasData) {
-            return const EsperaConAviso();
+            return EsperaConAviso(onReintentar: _reintentarCarga);
           }
           final datos = snapshot.data!;
           final cancionPorId = {for (final c in datos.canciones) c.id: c};
