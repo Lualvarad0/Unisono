@@ -512,7 +512,26 @@ incluyen credenciales ni archivos de configuración Firebase en el repo:
    `version` (igual al `version:` de `pubspec.yaml`, ej. `"0.3.0"`) y
    `notas` (texto corto, opcional). Ese documento es de solo lectura
    para la app (`firestore.rules`) — nunca se escribe desde el código.
-7. Si vas a desplegar reglas y funciones, ejecuta `firebase init` desde
+7. Correos transaccionales (recuperar contraseña, bienvenida al crear
+   cuenta, bienvenida al equipo — ver `functions/correos.js`) se mandan
+   con [Resend](https://resend.com), no con la plantilla de Firebase
+   Console (que no deja usar HTML propio con logo/colores):
+   1. Creá una cuenta gratis en resend.com y copiá tu API key.
+   2. Cargala como secreto de Cloud Functions (nunca en texto plano en
+      el repo):
+      ```bash
+      firebase functions:secrets:set RESEND_API_KEY
+      ```
+   3. **Mientras no verifiques un dominio propio en Resend**, el
+      remitente queda en `onboarding@resend.dev` y Resend solo entrega
+      a la casilla con la que te registraste ahí — es el modo de
+      prueba, pensado así para que la cuenta gratis no se pueda usar
+      para mandar spam a cualquiera. Para que estos correos le lleguen
+      de verdad a cualquier integrante del equipo, verificá tu propio
+      dominio en Resend (**Domains → Add Domain**, agregando los
+      registros DNS que te indique) y cambiá el remitente en
+      `functions/correos.js` (`REMITENTE`) a una casilla de ese dominio.
+8. Si vas a desplegar reglas y funciones, ejecuta `firebase init` desde
    la raíz y selecciona Firestore, Functions y Storage en el asistente.
    Configura las reglas como `firestore.rules` y `storage.rules`, y la
    carpeta existente `functions/`; vincula tu proyecto
