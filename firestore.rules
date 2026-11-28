@@ -161,6 +161,16 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Última versión publicada de la app — ver ActualizacionService y
+    // la Cloud Function `onNuevaVersionPublicada`. Lectura pública (ni
+    // siquiera hace falta login para ver si hay una versión nueva) pero
+    // nunca se escribe desde el cliente: se actualiza a mano desde
+    // Firebase Console al publicar un release, nunca desde la app.
+    match /config/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // Reportes de falla desde la landing (sin login — ver
     // docs/SEGURIDAD.md). Cualquiera puede crear uno, nadie puede
     // leerlos, editarlos ni borrarlos desde el cliente — ni siquiera

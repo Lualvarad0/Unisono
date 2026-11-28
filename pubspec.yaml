@@ -71,6 +71,20 @@ dependencies:
   # "Mantener pantalla encendida" en AparienciaScreen.
   wakelock_plus: ^1.2.8
 
+  # Comparar la versión instalada contra la última publicada — ver
+  # ActualizacionService. Ya era una dependencia transitiva, pero se
+  # declara acá porque el código de la app la usa directamente.
+  package_info_plus: ^8.1.1
+
+  # Abrir el link de descarga de la última versión (GitHub Releases)
+  # desde el aviso de actualización disponible.
+  url_launcher: ^6.3.1
+
+  # "Continuar con Google" en Login — ver AutenticacionService. Requiere
+  # habilitar el proveedor Google en Firebase Console y cargar el SHA-1
+  # del certificado de firma (ver README).
+  google_sign_in: ^6.2.2
+
   # Notificaciones push — ver NotificacionesService. Quién las manda de
   # verdad son las Cloud Functions (carpeta functions/), esto solo recibe
   # el token del dispositivo y muestra el aviso.

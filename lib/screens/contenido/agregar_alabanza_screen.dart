@@ -262,32 +262,49 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
     final artistaRepositorio = context.read<Repositorio<Artista>>();
     final cancionRepositorio = context.read<Repositorio<Cancion>>();
 
-    final artistaId = await _resolverArtista(artistaRepositorio);
-    final cancion = Cancion(
-      id: widget.cancionExistente?.id ?? '',
-      titulo: _tituloController.text.trim(),
-      ritmoId: _ritmoId,
-      artistaId: artistaId,
-      tonoOriginal: _tono,
-      contenidoChordPro: _contenidoChordPro,
-      bpm: int.tryParse(_bpmController.text.trim()),
-      compas: _compasController.text.trim().isEmpty
-          ? null
-          : _compasController.text.trim(),
-      etiquetas: _etiquetas,
-      creadaEn: widget.cancionExistente?.creadaEn ?? DateTime.now(),
-    );
-    if (_editando) {
-      await cancionRepositorio.actualizar(cancion.id, cancion);
-    } else {
-      await cancionRepositorio.crear(cancion);
-    }
+    try {
+      final artistaId = await _resolverArtista(artistaRepositorio);
+      final cancion = Cancion(
+        id: widget.cancionExistente?.id ?? '',
+        titulo: _tituloController.text.trim(),
+        ritmoId: _ritmoId,
+        artistaId: artistaId,
+        tonoOriginal: _tono,
+        contenidoChordPro: _contenidoChordPro,
+        bpm: int.tryParse(_bpmController.text.trim()),
+        compas: _compasController.text.trim().isEmpty
+            ? null
+            : _compasController.text.trim(),
+        etiquetas: _etiquetas,
+        creadaEn: widget.cancionExistente?.creadaEn ?? DateTime.now(),
+      );
+      if (_editando) {
+        await cancionRepositorio.actualizar(cancion.id, cancion);
+      } else {
+        await cancionRepositorio.crear(cancion);
+      }
 
-    if (!mounted) return;
-    Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(_editando ? 'Cambios guardados.' : 'Canción guardada.')),
-    );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_editando ? 'Cambios guardados.' : 'Canción guardada.')),
+      );
+    } catch (_) {
+      // Sin esto, si falla la lectura/escritura (ej. sin internet y sin
+      // caché todavía para este equipo), la pantalla se quedaba con el
+      // spinner trabado para siempre y sin ningún aviso — ver reporte de
+      // la prueba en vivo del 2026-11-28.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No se pudo guardar — revisá tu conexión e intentá de nuevo.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
   }
 
   /// true si hay algo escrito que se perdería al salir sin tocar

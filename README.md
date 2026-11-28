@@ -488,7 +488,50 @@ incluyen credenciales ni archivos de configuración Firebase en el repo:
 4. En Firebase Console habilita **Authentication → Correo electrónico y
    contraseña**, crea **Cloud Firestore** y habilita **Firebase
    Storage**. Cloud Messaging se utiliza para notificaciones.
-5. Si vas a desplegar reglas y funciones, ejecuta `firebase init` desde
+5. Para "Continuar con Google" (ver `AutenticacionService.iniciarSesionConGoogle`):
+   1. En Firebase Console, **Authentication → Sign-in method**, habilita
+      el proveedor **Google**.
+   2. Obtené el SHA-1 (y SHA-256) del certificado de firma de tu build:
+      ```bash
+      cd android
+      ./gradlew signingReport
+      ```
+      Para debug local alcanza con el certificado de depuración que
+      genera Android Studio; para un release real usa el keystore de
+      firma de ese build.
+   3. Cargá ese SHA-1 en Firebase Console → **Configuración del
+      proyecto → tus apps → app Android** → "Agregar huella digital".
+   4. Volvé a descargar `google-services.json` (ahora va a incluir un
+      cliente OAuth) y reemplazá el archivo en `android/app/`.
+   Sin estos pasos, el botón de Google falla con un error nativo
+   (`ApiException: 10`), con un mensaje genérico en la app.
+6. Para el aviso de "hay una versión nueva" (push + banner en la app,
+   ver `ActualizacionService` y la Cloud Function
+   `onNuevaVersionPublicada`): al publicar un release, escribí a mano en
+   Firebase Console el documento `config/version` con los campos
+   `version` (igual al `version:` de `pubspec.yaml`, ej. `"0.3.0"`) y
+   `notas` (texto corto, opcional). Ese documento es de solo lectura
+   para la app (`firestore.rules`) — nunca se escribe desde el código.
+7. Correos transaccionales (recuperar contraseña, bienvenida al crear
+   cuenta, bienvenida al equipo — ver `functions/correos.js`) se mandan
+   con [Resend](https://resend.com), no con la plantilla de Firebase
+   Console (que no deja usar HTML propio con logo/colores):
+   1. Creá una cuenta gratis en resend.com y copiá tu API key.
+   2. Cargala como secreto de Cloud Functions (nunca en texto plano en
+      el repo):
+      ```bash
+      firebase functions:secrets:set RESEND_API_KEY
+      ```
+   3. **Mientras no verifiques un dominio propio en Resend**, el
+      remitente queda en `onboarding@resend.dev` y Resend solo entrega
+      a la casilla con la que te registraste ahí — es el modo de
+      prueba, pensado así para que la cuenta gratis no se pueda usar
+      para mandar spam a cualquiera. Para que estos correos le lleguen
+      de verdad a cualquier integrante del equipo, verificá tu propio
+      dominio en Resend (**Domains → Add Domain**, agregando los
+      registros DNS que te indique) y cambiá el remitente en
+      `functions/correos.js` (`REMITENTE`) a una casilla de ese dominio.
+8. Si vas a desplegar reglas y funciones, ejecuta `firebase init` desde
    la raíz y selecciona Firestore, Functions y Storage en el asistente.
    Configura las reglas como `firestore.rules` y `storage.rules`, y la
    carpeta existente `functions/`; vincula tu proyecto

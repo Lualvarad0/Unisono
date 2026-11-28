@@ -1,4 +1,6 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 /// Envoltorio sobre `FirebaseAuth` para las pantallas de Acceso (Splash,
 /// Login, Crear cuenta, Recuperar contraseña). Traduce los códigos de
@@ -10,10 +12,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 /// a la caché de Firestore), iniciar/crear sesión SÍ necesita conexión la
 /// primera vez — Firebase Auth no tiene modo offline para eso.
 class AutenticacionService {
-  AutenticacionService({FirebaseAuth? firebaseAuth})
-      : _auth = firebaseAuth ?? FirebaseAuth.instance;
+  AutenticacionService({FirebaseAuth? firebaseAuth, FirebaseFunctions? functions})
+      : _auth = firebaseAuth ?? FirebaseAuth.instance,
+        _functions = functions ?? FirebaseFunctions.instance;
 
   final FirebaseAuth _auth;
+  final FirebaseFunctions _functions;
 
   /// `null` cuando no hay nadie logueado. Lo escucha la pantalla Splash
   /// para decidir a dónde mandar a cada uno al abrir la app.
@@ -49,21 +53,70 @@ class AutenticacionService {
     }
   }
 
-  /// A propósito NO avisa si el correo no tiene cuenta (`user-not-found`):
-  /// quien pide "Olvidé mi contraseña" ve el mismo resultado exista o no
-  /// esa cuenta. Si no, cualquiera podría usar este formulario para
-  /// probar una lista de correos y descubrir cuáles están registrados en
-  /// la app — ni falta usar la contraseña real de nadie para esa fuga.
+  /// Pasa por la Cloud Function `enviarCorreoRecuperacion` en vez de
+  /// `_auth.sendPasswordResetEmail` directo: así el correo sale con la
+  /// plantilla HTML con la marca de Unísono (ver `functions/correos.js`)
+  /// en vez de la plantilla de texto plano de Firebase Console.
+  ///
+  /// A propósito NO avisa si el correo no tiene cuenta: quien pide
+  /// "Olvidé mi contraseña" ve el mismo resultado exista o no esa
+  /// cuenta — la función del servidor ya hace esa parte (responde
+  /// success igual), esto solo traduce fallas reales (sin conexión,
+  /// demasiados intentos).
   Future<void> recuperarContrasena({required String email}) async {
     try {
-      await _auth.sendPasswordResetEmail(email: email);
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'user-not-found') return;
-      throw AutenticacionExcepcion(_mensaje(e.code));
+      await _functions.httpsCallable('enviarCorreoRecuperacion').call({'email': email});
+    } on FirebaseFunctionsException catch (e) {
+      throw AutenticacionExcepcion(switch (e.code) {
+        'invalid-argument' => e.message ?? 'Ese correo no parece válido.',
+        'resource-exhausted' =>
+          'Demasiados intentos — esperá un momento y probá de nuevo.',
+        'unavailable' =>
+          'Sin conexión — para pedir el correo de recuperación hace falta internet.',
+        _ => 'Algo no funcionó. Prueba de nuevo en un momento.',
+      });
     }
   }
 
-  Future<void> cerrarSesion() => _auth.signOut();
+  /// "Continuar con Google" en Login — a diferencia de
+  /// email+contraseña, no hace falta un paso de "Crear cuenta" separado:
+  /// `signInWithCredential` crea la cuenta sola la primera vez que ese
+  /// Google aparece, y entra directo las veces siguientes.
+  ///
+  /// Requiere que el proveedor Google esté habilitado en Firebase
+  /// Console y el SHA-1 del certificado de firma cargado ahí (ver
+  /// README) — sin eso, Google Sign-In falla con un error nativo
+  /// (`ApiException: 10`) que cae en el catch genérico de abajo.
+  /// `false` significa que canceló el selector de cuenta de Google —
+  /// no es un error, pero quien llama necesita distinguirlo de un
+  /// inicio de sesión real para no navegar como si hubiera entrado.
+  Future<bool> iniciarSesionConGoogle() async {
+    try {
+      final cuentaGoogle = await GoogleSignIn().signIn();
+      if (cuentaGoogle == null) return false;
+      final credencialesGoogle = await cuentaGoogle.authentication;
+      final credencial = GoogleAuthProvider.credential(
+        accessToken: credencialesGoogle.accessToken,
+        idToken: credencialesGoogle.idToken,
+      );
+      await _auth.signInWithCredential(credencial);
+      return true;
+    } on FirebaseAuthException catch (e) {
+      throw AutenticacionExcepcion(_mensaje(e.code));
+    } catch (_) {
+      throw const AutenticacionExcepcion(
+        'No se pudo iniciar sesión con Google. Probá de nuevo.',
+      );
+    }
+  }
+
+  /// También cierra la sesión de Google si se entró con ese método —
+  /// sin esto, el selector de cuentas de Google se salta derecho a la
+  /// misma cuenta la próxima vez, sin dejar elegir otra.
+  Future<void> cerrarSesion() async {
+    await GoogleSignIn().signOut();
+    await _auth.signOut();
+  }
 
   static String _mensaje(String codigo) => switch (codigo) {
         'invalid-email' => 'Ese correo no parece válido.',

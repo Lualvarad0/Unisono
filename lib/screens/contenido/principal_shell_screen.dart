@@ -12,6 +12,7 @@ import 'package:app_alabanzas/services/autenticacion_service.dart';
 import 'package:app_alabanzas/services/notificaciones_service.dart';
 import 'package:app_alabanzas/services/sync_local/conexion_local_service.dart';
 import 'package:app_alabanzas/services/sync_local/permisos_sync_local.dart';
+import 'package:app_alabanzas/widgets/banner_actualizacion.dart';
 
 /// Contenedor con la barra inferior de navegación (Inicio, Repertorio, En
 /// vivo, Setlists, Perfil) — lo primero que se ve después de Acceso.
@@ -74,7 +75,12 @@ class _PrincipalShellScreenState extends State<PrincipalShellScreen> {
     ];
     return Scaffold(
       appBar: _indice == 0 ? AppBar(title: const Text('Unísono')) : null,
-      body: SafeArea(child: pantallas[_indice]),
+      body: Column(
+        children: [
+          const BannerActualizacion(),
+          Expanded(child: SafeArea(child: pantallas[_indice])),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _indice,
         onDestinationSelected: (i) => setState(() => _indice = i),

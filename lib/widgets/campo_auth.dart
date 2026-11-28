@@ -23,6 +23,8 @@ class CampoAuth extends StatefulWidget {
     this.onFieldSubmitted,
     this.textInputAction,
     this.helperText,
+    this.fieldKey,
+    this.autovalidateMode,
   });
 
   final TextEditingController controller;
@@ -35,6 +37,12 @@ class CampoAuth extends StatefulWidget {
   final TextInputAction? textInputAction;
   final String? helperText;
 
+  /// Para pedirle a este campo que se revalide desde afuera (ver
+  /// "Confirmar contraseña" en CrearCuentaScreen, que necesita
+  /// revalidarse cuando cambia el otro campo, no el propio).
+  final Key? fieldKey;
+  final AutovalidateMode? autovalidateMode;
+
   @override
   State<CampoAuth> createState() => _CampoAuthState();
 }
@@ -46,11 +54,13 @@ class _CampoAuthState extends State<CampoAuth> {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     return TextFormField(
+      key: widget.fieldKey,
       controller: widget.controller,
       keyboardType: widget.keyboardType,
       autofillHints: widget.autofillHints,
       obscureText: widget.esContrasena && _oculto,
       validator: widget.validator,
+      autovalidateMode: widget.autovalidateMode,
       onFieldSubmitted: widget.onFieldSubmitted,
       textInputAction: widget.textInputAction,
       decoration: InputDecoration(

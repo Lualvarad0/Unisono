@@ -45,9 +45,23 @@ class _CrearCuentaScreenState extends State<CrearCuentaScreen> {
   final _emailController = TextEditingController();
   final _contrasenaController = TextEditingController();
   final _confirmarController = TextEditingController();
+  final _confirmarFieldKey = GlobalKey<FormFieldState>();
 
   bool _enviando = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // La contraseña se escribe primero y "Confirmar" después, así que acá
+    // alcanza con revalidar "Confirmar" (su propio autovalidate ya cubre
+    // cuando se escribe en él) — si cambia la contraseña de arriba después
+    // de haber tocado "Confirmar", que se note en el momento, no al tocar
+    // "Crear cuenta".
+    _contrasenaController.addListener(
+      () => _confirmarFieldKey.currentState?.validate(),
+    );
+  }
 
   @override
   void dispose() {
@@ -140,10 +154,12 @@ class _CrearCuentaScreenState extends State<CrearCuentaScreen> {
                         ),
                         const SizedBox(height: 14),
                         CampoAuth(
+                          fieldKey: _confirmarFieldKey,
                           controller: _confirmarController,
                           hint: 'Confirmar contraseña',
                           esContrasena: true,
                           textInputAction: TextInputAction.done,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
                           validator: (valor) => valor != _contrasenaController.text
                               ? 'Las contraseñas no coinciden'
                               : null,

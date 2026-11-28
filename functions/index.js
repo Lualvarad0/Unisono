@@ -2,14 +2,31 @@ const { setGlobalOptions } = require("firebase-functions");
 const { onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { defineSecret } = require("firebase-functions/params");
+// Trigger "después de creada la cuenta" (`auth.user().onCreate`) solo
+// existe en la API v1 de firebase-functions — v2 (ver el resto de este
+// archivo) todavía no tiene un equivalente no bloqueante para esto, solo
+// `beforeUserCreated`/`beforeUserSignedIn`, que no es lo que hace falta
+// para un correo de bienvenida (no puede frenar ni cambiar el alta).
+const functionsV1 = require("firebase-functions/v1");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const { parseLacuerdaHtml } = require("./lacuerda");
+const {
+  enviarCorreo,
+  plantillaRecuperacion,
+  plantillaBienvenida,
+  plantillaBienvenidaEquipo,
+} = require("./correos");
 
 admin.initializeApp();
 const db = admin.firestore();
 
 setGlobalOptions({ maxInstances: 10 });
+
+// Se carga con `firebase functions:secrets:set RESEND_API_KEY` — nunca
+// en texto plano en el repo. Ver README, "Correos transaccionales".
+const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
 
 /**
  * Manda una notificación a una lista de tokens FCM, en tandas de 500
@@ -143,6 +160,82 @@ exports.buscarEquipoPorCodigo = onCall(async (request) => {
 });
 
 /**
+ * Reemplaza `FirebaseAuth.sendPasswordResetEmail` del lado del cliente
+ * (ver `AutenticacionService.recuperarContrasena`): esa llamada manda el
+ * correo con la plantilla de Firebase Console, que no deja usar HTML
+ * propio. Acá se genera el mismo link con el Admin SDK
+ * (`generatePasswordResetLink`) y se manda a mano con la plantilla de
+ * `correos.js`.
+ *
+ * Mismo cuidado que ya tenía la versión anterior: si el correo no tiene
+ * cuenta (`auth/user-not-found`), se responde success igual — quien pide
+ * "Olvidé mi contraseña" no puede usar esto para averiguar qué correos
+ * están registrados en la app.
+ */
+exports.enviarCorreoRecuperacion = onCall(
+  { secrets: [RESEND_API_KEY] },
+  async (request) => {
+    const emailCrudo = request.data?.email;
+    if (typeof emailCrudo !== "string" || emailCrudo.trim() === "") {
+      throw new HttpsError("invalid-argument", "Falta el correo.");
+    }
+    const email = emailCrudo.trim();
+
+    const permitido = await intentosPermitidos(`recuperarContrasena_${email}`, {
+      maxIntentos: 5,
+      ventanaMs: 15 * 60 * 1000,
+    });
+    if (!permitido) {
+      throw new HttpsError(
+        "resource-exhausted",
+        "Demasiados intentos — esperá un momento y probá de nuevo.",
+      );
+    }
+
+    let link;
+    try {
+      link = await admin.auth().generatePasswordResetLink(email);
+    } catch (error) {
+      if (error.code === "auth/user-not-found") return { enviado: true };
+      if (error.code === "auth/invalid-email") {
+        throw new HttpsError("invalid-argument", "Ese correo no parece válido.");
+      }
+      logger.error("Error al generar el link de recuperación", error);
+      throw new HttpsError("internal", "Algo no funcionó. Probá de nuevo en un momento.");
+    }
+
+    await enviarCorreo({
+      apiKey: RESEND_API_KEY.value(),
+      to: email,
+      subject: "Recuperá tu contraseña de Unísono",
+      html: plantillaRecuperacion({ link }),
+    });
+    return { enviado: true };
+  },
+);
+
+/**
+ * Correo de bienvenida al crear la cuenta (issue de la prueba en vivo
+ * del 2026-11-28) — dispara con CUALQUIER forma de alta (email+contraseña
+ * o "Continuar con Google"), porque ambas terminan creando el mismo
+ * `User` de Firebase Auth. Todavía no existe el `Miembro` en este punto
+ * (elegir/crear equipo es el paso siguiente), así que el saludo es
+ * genérico, sin nombre.
+ */
+exports.alCrearCuenta = functionsV1
+  .runWith({ secrets: [RESEND_API_KEY] })
+  .auth.user()
+  .onCreate(async (user) => {
+    if (!user.email) return;
+    await enviarCorreo({
+      apiKey: RESEND_API_KEY.value(),
+      to: user.email,
+      subject: "¡Bienvenido a Unísono!",
+      html: plantillaBienvenida(),
+    });
+  });
+
+/**
  * El líder inicia "Modo en vivo": `cancionActivaId` pasa de vacío a tener
  * valor. Es el mismo campo que ya usa Vista en vivo (Firestore en tiempo
  * real) para que los celulares sepan qué mostrar — acá solo se avisa
@@ -238,11 +331,14 @@ exports.onSetlistEscrito = onDocumentWritten(
  * `Miembro.uid` pasa de null a tener valor cuando alguien "reclama" su
  * perfil invitado (crear equipo / unirse con código) — recién ahí es una
  * persona real usando la app, así que se avisa al resto del equipo. No
- * se le avisa a quien se acaba de unir: todavía no tenía token FCM
- * guardado antes de este mismo evento, no hay a quién mandarle nada.
+ * se le avisa por PUSH a quien se acaba de unir: todavía no tenía token
+ * FCM guardado antes de este mismo evento, no hay a qué dispositivo
+ * mandarle nada — pero sí tiene correo (es ya una cuenta de Firebase
+ * Auth), así que a quien se une le llega la bienvenida AL EQUIPO por
+ * correo en vez de push.
  */
 exports.onMiembroSeUnioAlEquipo = onDocumentUpdated(
-  "equipos/{equipoId}/miembros/{miembroId}",
+  { document: "equipos/{equipoId}/miembros/{miembroId}", secrets: [RESEND_API_KEY] },
   async (event) => {
     const antes = event.data.before.data();
     const despues = event.data.after.data();
@@ -254,6 +350,22 @@ exports.onMiembroSeUnioAlEquipo = onDocumentUpdated(
       title: "👋 Nuevo integrante",
       body: `${despues.nombre} se unió al equipo`,
     });
+
+    const [equipo, usuario] = await Promise.all([
+      db.collection("equipos").doc(equipoId).get(),
+      admin.auth().getUser(despues.uid).catch(() => null),
+    ]);
+    if (usuario?.email) {
+      await enviarCorreo({
+        apiKey: RESEND_API_KEY.value(),
+        to: usuario.email,
+        subject: `Te uniste a ${equipo.data()?.nombre ?? "tu equipo"} en Unísono`,
+        html: plantillaBienvenidaEquipo({
+          nombreMiembro: despues.nombre,
+          nombreEquipo: equipo.data()?.nombre ?? "tu equipo",
+        }),
+      });
+    }
   },
 );
 
@@ -294,6 +406,39 @@ exports.recordatorioAntesDelServicio = onSchedule("every 15 minutes", async () =
       .doc(clave)
       .set({ enviadoEn: admin.firestore.FieldValue.serverTimestamp() });
   }
+});
+
+/**
+ * Se dispara al editar a mano `config/version` desde Firebase Console
+ * (ver `firestore.rules` — ese documento nunca lo escribe la app) al
+ * publicar un release nuevo. Le pega a TODOS los dispositivos de TODOS
+ * los equipos (a diferencia de `tokensDelEquipo`, que es por equipo),
+ * por eso usa `collectionGroup` sobre `miembros` en vez de la colección
+ * de un equipo puntual.
+ *
+ * El aviso "en la app" persistente (para quien tenga notificaciones
+ * apagadas, o no haya conexión justo en ese momento) es
+ * `ActualizacionService`/`BannerActualizacion` del lado del cliente —
+ * este push es el refuerzo inmediato, no el único camino.
+ */
+exports.onNuevaVersionPublicada = onDocumentWritten("config/version", async (event) => {
+  const despues = event.data.after.exists ? event.data.after.data() : null;
+  const version = despues?.version;
+  if (!version) return;
+
+  const antes = event.data.before.exists ? event.data.before.data() : null;
+  if (antes?.version === version) return; // ya se avisó esta versión
+
+  const snapshot = await db.collectionGroup("miembros").get();
+  const tokens = snapshot.docs.map((doc) => doc.data().fcmToken).filter(Boolean);
+  await notificar(
+    tokens,
+    {
+      title: "⬆️ Nueva actualización disponible",
+      body: despues.notas || `Ya podés actualizar Unísono a la versión ${version}.`,
+    },
+    { tipo: "actualizacion_disponible", version },
+  );
 });
 
 /**

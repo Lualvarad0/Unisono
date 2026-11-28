@@ -20,6 +20,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _contrasenaController = TextEditingController();
 
   bool _enviando = false;
+  bool _enviandoGoogle = false;
   String? _error;
 
   @override
@@ -50,6 +51,22 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _error = e.mensaje);
     } finally {
       if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  Future<void> _iniciarSesionConGoogle() async {
+    setState(() {
+      _enviandoGoogle = true;
+      _error = null;
+    });
+    try {
+      final entro = await context.read<AutenticacionService>().iniciarSesionConGoogle();
+      if (!entro || !mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } on AutenticacionExcepcion catch (e) {
+      setState(() => _error = e.mensaje);
+    } finally {
+      if (mounted) setState(() => _enviandoGoogle = false);
     }
   }
 
@@ -130,6 +147,38 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                                   )
                                 : const Text('Iniciar sesión'),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Row(
+                          children: [
+                            Expanded(child: Divider(color: tema.colorScheme.outlineVariant)),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              child: Text('o',
+                                  style: tema.textTheme.bodySmall
+                                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
+                            ),
+                            Expanded(child: Divider(color: tema.colorScheme.outlineVariant)),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                            onPressed: _enviandoGoogle ? null : _iniciarSesionConGoogle,
+                            icon: _enviandoGoogle
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2.2),
+                                  )
+                                : const Icon(Icons.g_mobiledata, size: 24),
+                            label: const Text('Continuar con Google'),
                           ),
                         ),
                         const SizedBox(height: 20),
