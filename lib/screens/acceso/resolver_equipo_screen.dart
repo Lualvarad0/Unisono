@@ -103,6 +103,7 @@ class _ProveedoresDeEquipo extends StatefulWidget {
 
 class _ProveedoresDeEquipoState extends State<_ProveedoresDeEquipo> {
   late Future<Equipo?> _equipoFuturo = _cargarEquipo();
+  final _navigatorKey = GlobalKey<NavigatorState>();
 
   Future<Equipo?> _cargarEquipo() =>
       context.read<EquipoRepository>().fetchById(widget.equipoId);
@@ -170,7 +171,37 @@ class _ProveedoresDeEquipoState extends State<_ProveedoresDeEquipo> {
               ),
             ),
           ],
-          child: const PrincipalShellScreen(),
+          // `Navigator` propio acá adentro, no `PrincipalShellScreen` como
+          // child directo del `MultiProvider` — ver reporte del
+          // 2026-11-28 (ProviderNotFoundException<Repositorio<Ritmo>> al
+          // abrir "Agregar alabanza" o "Nueva actividad", reproducido en
+          // vivo con el Flutter DevTools). El `Navigator` raíz de la app
+          // (el que crea `MaterialApp`) vive POR ENCIMA de este
+          // `MultiProvider`; cualquier pantalla que se empuja con
+          // `Navigator.of(context).push(...)` desde adentro de
+          // `PrincipalShellScreen` encuentra ese Navigator raíz (es el
+          // único que había) y queda como hermana — no descendiente — de
+          // este `MultiProvider` dentro del `Overlay`, así que no puede
+          // leer ninguno de estos providers. Con un `Navigator` anidado
+          // acá, `Navigator.of(context)` encuentra ESTE en cambio, y sus
+          // rutas sí quedan debajo del `MultiProvider`.
+          //
+          // `NavigatorPopHandler` hace que el botón atrás del celular
+          // primero intente cerrar una pantalla empujada en ESTE
+          // Navigator anidado, y recién si no hay nada que cerrar lo deje
+          // pasar al de arriba (volver a Acceso / salir de la app) — un
+          // `Navigator` anidado sin esto no reacciona al botón físico.
+          child: NavigatorPopHandler(
+            onPopWithResult: (dynamic result) {
+              _navigatorKey.currentState?.maybePop(result);
+            },
+            child: Navigator(
+              key: _navigatorKey,
+              onGenerateRoute: (_) => MaterialPageRoute(
+                builder: (_) => const PrincipalShellScreen(),
+              ),
+            ),
+          ),
         );
       },
     );
