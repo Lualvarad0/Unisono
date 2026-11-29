@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app_alabanzas/core/firestore/repositorio.dart';
 import 'package:app_alabanzas/core/theme/app_theme.dart';
+import 'package:app_alabanzas/models/equipo.dart';
 import 'package:app_alabanzas/services/autenticacion_service.dart';
 import 'package:app_alabanzas/models/actividad.dart';
 import 'package:app_alabanzas/models/miembro.dart';
 import 'package:app_alabanzas/repositories/miembro_repository.dart';
 import 'package:app_alabanzas/models/cancion.dart';
 import 'package:app_alabanzas/screens/actividades/actividad_utils.dart';
+import 'package:app_alabanzas/screens/actividades/agregar_actividad_screen.dart';
 import 'package:app_alabanzas/screens/actividades/detalle_actividad_screen.dart';
 import 'package:app_alabanzas/screens/contenido/agregar_alabanza_screen.dart';
 import 'package:app_alabanzas/screens/contenido/cancion_utils.dart';
@@ -58,35 +61,83 @@ class HomeScreen extends StatelessWidget {
                 ? null
                 : context.read<MiembroRepository>().buscarPorUid(uid),
             builder: (context, snapshot) {
-              final nombre = snapshot.data?.nombre ?? '';
+              final miembro = snapshot.data;
+              final nombre = miembro?.nombre ?? '';
               final iniciales =
                   nombre.trim().isEmpty ? '?' : nombre.trim()[0].toUpperCase();
-              return Row(
+              final foto = miembro?.fotoUrl;
+              return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_saludo(), style: tema.textTheme.bodyLarge),
-                        Text(
-                          nombre,
-                          style: tema.textTheme.headlineMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Cursiva (Dancing Script) solo en el saludo —
+                            // contraste a propósito con el Inter/Poppins
+                            // del resto de la app, para que se lea como un
+                            // gesto personal, no como un encabezado más.
+                            Text(
+                              _saludo(),
+                              style: GoogleFonts.dancingScript(
+                                textStyle: tema.textTheme.bodyLarge,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            // El nombre pide una cursiva más elegante que
+                            // Dancing Script (que no convenció acá) — Great
+                            // Vibes es caligráfica, de trazo fino, sin
+                            // variantes de peso propias (una sola, por eso
+                            // no lleva `fontWeight`); más grande que el
+                            // tamaño de letra de molde que reemplaza para
+                            // compensar que un script fino se lee más
+                            // chico a igual tamaño de fuente.
+                            Text(
+                              nombre,
+                              style: GoogleFonts.greatVibes(
+                                textStyle: tema.textTheme.headlineMedium,
+                                fontSize: 44,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: AppTheme.acento.withValues(alpha: 0.16),
-                    child: Text(
-                      iniciales,
-                      style: tema.textTheme.titleMedium?.copyWith(
-                        color: tema.colorScheme.primary,
-                        fontWeight: FontWeight.w700,
                       ),
-                    ),
+                      CircleAvatar(
+                        radius: 24,
+                        backgroundColor: AppTheme.acento.withValues(alpha: 0.16),
+                        backgroundImage: foto == null ? null : NetworkImage(foto),
+                        child: foto == null
+                            ? Text(
+                                iniciales,
+                                style: tema.textTheme.titleMedium?.copyWith(
+                                  color: tema.colorScheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.groups_outlined,
+                        size: 16,
+                        color: tema.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        context.watch<Equipo>().nombre,
+                        style: tema.textTheme.bodySmall?.copyWith(
+                          color: tema.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               );
@@ -216,22 +267,33 @@ class HomeScreen extends StatelessWidget {
 
 /// Calendario mensual con las Actividades marcadas — da el panorama del
 /// mes de un vistazo, antes de la tarjeta de detalle del próximo
-/// servicio. Solo lectura, igual que el resto de Home: crear/editar
-/// actividades vive en la pestaña Setlists.
+/// servicio. Cualquiera puede tocar un día con actividad para ver el
+/// detalle; un día vacío solo hace algo si quien mira es líder, que
+/// puede crear una actividad nueva ahí mismo (antes esto vivía
+/// exclusivamente en la pestaña Setlists).
 class _CalendarioDashboard extends StatelessWidget {
   const _CalendarioDashboard();
 
   bool _mismoDia(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
-  void _mostrarActividadesDelDia(
+  void _alTocarDia(
     BuildContext context,
     DateTime dia,
     List<Actividad> actividades,
+    bool esLider,
   ) {
     final delDia = actividades.where((a) => _mismoDia(a.fecha, dia)).toList()
       ..sort((a, b) => a.fecha.compareTo(b.fecha));
-    if (delDia.isEmpty) return;
+    if (delDia.isEmpty) {
+      if (!esLider) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AgregarActividadScreen(fechaInicial: dia),
+        ),
+      );
+      return;
+    }
     if (delDia.length == 1) {
       Navigator.of(context).push(
         MaterialPageRoute(
@@ -272,18 +334,28 @@ class _CalendarioDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<Actividad>>(
-      stream: context.read<Repositorio<Actividad>>().watchAll(),
-      builder: (context, snapshot) {
-        final actividades = snapshot.data ?? const <Actividad>[];
-        final diasConActividad = {
-          for (final a in actividades)
-            DateTime(a.fecha.year, a.fecha.month, a.fecha.day),
-        };
-        return CalendarioMensual(
-          diasConActividad: diasConActividad,
-          onDiaSeleccionado: (dia) =>
-              _mostrarActividadesDelDia(context, dia, actividades),
+    final uid = context.read<AutenticacionService>().usuarioActual?.uid;
+    return FutureBuilder<Miembro?>(
+      future: uid == null
+          ? null
+          : context.read<MiembroRepository>().buscarPorUid(uid),
+      builder: (context, snapshotYo) {
+        final esLider =
+            snapshotYo.data?.roles.contains(RolMiembro.lider) ?? false;
+        return StreamBuilder<List<Actividad>>(
+          stream: context.read<Repositorio<Actividad>>().watchAll(),
+          builder: (context, snapshot) {
+            final actividades = snapshot.data ?? const <Actividad>[];
+            final diasConActividad = {
+              for (final a in actividades)
+                DateTime(a.fecha.year, a.fecha.month, a.fecha.day),
+            };
+            return CalendarioMensual(
+              diasConActividad: diasConActividad,
+              onDiaSeleccionado: (dia) =>
+                  _alTocarDia(context, dia, actividades, esLider),
+            );
+          },
         );
       },
     );

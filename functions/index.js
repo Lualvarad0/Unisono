@@ -17,6 +17,7 @@ const {
   plantillaRecuperacion,
   plantillaBienvenida,
   plantillaBienvenidaEquipo,
+  plantillaInvitacion,
 } = require("./correos");
 
 admin.initializeApp();
@@ -209,6 +210,71 @@ exports.enviarCorreoRecuperacion = onCall(
       to: email,
       subject: "Recuperá tu contraseña de Unísono",
       html: plantillaRecuperacion({ link }),
+    });
+    return { enviado: true };
+  },
+);
+
+/**
+ * Alternativa a compartir el código a mano (ver `InvitarMiembroScreen`,
+ * botón "Copiar mensaje"): manda el mismo código por correo con la
+ * plantilla de Unísono. A diferencia de `buscarEquipoPorCodigo` (lee
+ * cualquier autenticado, antes de pertenecer a ningún equipo), esto SÍ
+ * exige ser líder de `equipoId` — si no, cualquier autenticado podría
+ * usar esta función para mandar correos a cualquier dirección usando
+ * la cuenta de Resend de la app como relay gratis.
+ */
+exports.enviarInvitacionCorreo = onCall(
+  { secrets: [RESEND_API_KEY] },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Hace falta estar logueado.");
+    }
+    const { equipoId, email: emailCrudo, nombreInvitado, rolTexto } = request.data ?? {};
+    if (typeof equipoId !== "string" || equipoId.trim() === "") {
+      throw new HttpsError("invalid-argument", "Falta el equipo.");
+    }
+    if (typeof emailCrudo !== "string" || emailCrudo.trim() === "") {
+      throw new HttpsError("invalid-argument", "Falta el correo.");
+    }
+    const email = emailCrudo.trim();
+
+    const miembroSnap = await db
+      .collection("equipos")
+      .doc(equipoId)
+      .collection("miembros")
+      .where("uid", "==", request.auth.uid)
+      .limit(1)
+      .get();
+    const esLider =
+      !miembroSnap.empty && (miembroSnap.docs[0].data().roles || []).includes("lider");
+    if (!esLider) {
+      throw new HttpsError("permission-denied", "Solo el líder puede invitar por correo.");
+    }
+
+    const permitido = await intentosPermitidos(`invitarCorreo_${request.auth.uid}`, {
+      maxIntentos: 20,
+      ventanaMs: 60 * 60 * 1000,
+    });
+    if (!permitido) {
+      throw new HttpsError(
+        "resource-exhausted",
+        "Demasiados intentos — esperá un momento y probá de nuevo.",
+      );
+    }
+
+    const equipoDoc = await db.collection("equipos").doc(equipoId).get();
+    const datosEquipo = equipoDoc.data() || {};
+    await enviarCorreo({
+      apiKey: RESEND_API_KEY.value(),
+      to: email,
+      subject: `Te invitaron a ${datosEquipo.nombre || "un equipo"} en Unísono`,
+      html: plantillaInvitacion({
+        nombreInvitado: typeof nombreInvitado === "string" ? nombreInvitado : "",
+        nombreEquipo: datosEquipo.nombre || "tu equipo",
+        codigo: datosEquipo.codigo || "",
+        rolTexto: typeof rolTexto === "string" ? rolTexto : "",
+      }),
     });
     return { enviado: true };
   },

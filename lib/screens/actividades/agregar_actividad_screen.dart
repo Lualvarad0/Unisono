@@ -29,6 +29,7 @@ class AgregarActividadScreen extends StatefulWidget {
     super.key,
     this.actividadExistente,
     this.duplicarDesde,
+    this.fechaInicial,
   }) : assert(
           actividadExistente == null || duplicarDesde == null,
           'No se puede editar y duplicar al mismo tiempo.',
@@ -36,6 +37,13 @@ class AgregarActividadScreen extends StatefulWidget {
 
   final Actividad? actividadExistente;
   final Actividad? duplicarDesde;
+
+  /// Día a precargar al crear (ej. se tocó un día del calendario de
+  /// Home sin actividad todavía) — la hora se ignora, queda fija a las
+  /// 19:00 (hora típica de servicio) y se ajusta con `_elegirFecha` si
+  /// hace falta otra. Se ignora si `actividadExistente` o
+  /// `duplicarDesde` ya traen su propia fecha.
+  final DateTime? fechaInicial;
 
   @override
   State<AgregarActividadScreen> createState() => _AgregarActividadScreenState();
@@ -61,7 +69,11 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
       _entradas = [...original.setlist];
     } else {
       _nombreController.text = existente?.nombre ?? '';
-      _fecha = existente?.fecha ?? DateTime.now().add(const Duration(days: 1));
+      final fechaInicial = widget.fechaInicial;
+      _fecha = existente?.fecha ??
+          (fechaInicial != null
+              ? DateTime(fechaInicial.year, fechaInicial.month, fechaInicial.day, 19)
+              : DateTime.now().add(const Duration(days: 1)));
       _entradas = [...?existente?.setlist];
     }
     _datosFuturo = _cargarDatos();

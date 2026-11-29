@@ -1,3 +1,4 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:provider/provider.dart';
@@ -22,14 +23,23 @@ class InvitarMiembroScreen extends StatefulWidget {
 
 class _InvitarMiembroScreenState extends State<InvitarMiembroScreen> {
   final _nombreController = TextEditingController();
+  final _emailController = TextEditingController();
   final Set<RolMiembro> _roles = {};
   bool _invitando = false;
 
   @override
   void dispose() {
     _nombreController.dispose();
+    _emailController.dispose();
     super.dispose();
   }
+
+  String _mensajeErrorCorreo(FirebaseFunctionsException e) => switch (e.code) {
+        'invalid-argument' => e.message ?? 'Ese correo no parece válido.',
+        'resource-exhausted' =>
+          'Demasiados intentos — esperá un momento y probá de nuevo.',
+        _ => 'No se pudo mandar el correo, pero ya está en el equipo.',
+      };
 
   Future<void> _invitar() async {
     final nombre = _nombreController.text.trim();
@@ -41,14 +51,34 @@ class _InvitarMiembroScreenState extends State<InvitarMiembroScreen> {
     );
     if (!mounted) return;
     final codigo = context.read<Equipo>().codigo;
-    final mensaje = 'Te sumamos a Unísono como '
-        '${_roles.map((r) => r.nombreVisible.toLowerCase()).join(' y ')}. '
+    final rolTexto = _roles.map((r) => r.nombreVisible.toLowerCase()).join(' y ');
+    final mensaje = 'Te sumamos a Unísono como $rolTexto. '
         'Descargá la app, tocá "Unirme con un código", usá $codigo y elegí '
         'tu nombre de la lista.';
+
+    final email = _emailController.text.trim();
+    String? errorCorreo;
+    if (email.isNotEmpty) {
+      try {
+        await repositorio.invitarPorCorreo(
+          email: email,
+          nombreInvitado: nombre,
+          rolTexto: rolTexto,
+        );
+      } on FirebaseFunctionsException catch (e) {
+        errorCorreo = _mensajeErrorCorreo(e);
+      }
+    }
+    if (!mounted) return;
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$nombre ya está en el equipo'),
+        content: Text(
+          errorCorreo ??
+              (email.isEmpty
+                  ? '$nombre ya está en el equipo'
+                  : '$nombre ya está en el equipo — le mandamos un correo'),
+        ),
         action: SnackBarAction(
           label: 'Copiar mensaje',
           onPressed: () => Clipboard.setData(ClipboardData(text: mensaje)),
@@ -104,6 +134,24 @@ class _InvitarMiembroScreenState extends State<InvitarMiembroScreen> {
                   }),
                 ),
             ],
+          ),
+          const SizedBox(height: 28),
+          const EncabezadoSeccion('CORREO (OPCIONAL)'),
+          const SizedBox(height: 4),
+          Text(
+            'Si lo completás, además le mandamos el código por correo — '
+            'si no, siempre podés compartirlo a mano con "Copiar mensaje".',
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _emailController,
+            decoration: const InputDecoration(labelText: 'Correo'),
+            keyboardType: TextInputType.emailAddress,
+            onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 28),
           FilledButton(
