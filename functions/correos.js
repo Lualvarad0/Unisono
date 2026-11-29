@@ -118,6 +118,24 @@ function plantillaBienvenidaEquipo({ nombreMiembro, nombreEquipo }) {
   return envoltorio({ tituloVisible: `Te uniste a ${nombreEquipo}`, cuerpoHtml });
 }
 
+function plantillaInvitacion({ nombreInvitado, nombreEquipo, codigo, rolTexto }) {
+  const saludo = nombreInvitado ? `¡Hola, ${nombreInvitado}!` : "¡Te invitaron!";
+  const comoRol = rolTexto ? ` como ${rolTexto}` : "";
+  const cuerpoHtml = `
+    <h1 style="margin:0 0 4px 0; font-size:20px; font-weight:700;">${saludo} 🎶</h1>
+    <p style="margin:16px 0 0 0;">Te sumaron a <strong>${nombreEquipo}</strong> en Unísono${comoRol}.</p>
+    <p style="margin:12px 0 0 0;">Para entrar, descargá la app, tocá "Unirme con un código", usá el código de abajo y elegí tu nombre de la lista.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;">
+      <tr>
+        <td align="center" style="background-color:#F2F4F8; border-radius:14px; padding:16px 28px;">
+          <span style="font-size:24px; font-weight:700; letter-spacing:4px; color:#1C1F26;">${codigo}</span>
+        </td>
+      </tr>
+    </table>
+  `;
+  return envoltorio({ tituloVisible: `Te invitaron a ${nombreEquipo}`, cuerpoHtml });
+}
+
 /**
  * Manda un correo con Resend. Nunca tira: una falla acá (dominio sin
  * verificar, destinatario fuera del modo de prueba, red) solo queda
@@ -156,4 +174,5 @@ module.exports = {
   plantillaRecuperacion,
   plantillaBienvenida,
   plantillaBienvenidaEquipo,
+  plantillaInvitacion,
 };

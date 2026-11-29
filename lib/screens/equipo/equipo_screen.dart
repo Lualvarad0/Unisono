@@ -10,6 +10,7 @@ import 'package:app_alabanzas/repositories/miembro_repository.dart';
 import 'package:app_alabanzas/screens/equipo/invitar_miembro_screen.dart';
 import 'package:app_alabanzas/services/autenticacion_service.dart';
 import 'package:app_alabanzas/widgets/acciones_dialogo.dart';
+import 'package:app_alabanzas/widgets/encabezado_seccion.dart';
 import 'package:app_alabanzas/widgets/espera_con_aviso.dart';
 import 'package:app_alabanzas/widgets/visor_foto.dart';
 
@@ -102,11 +103,7 @@ class _TarjetaCodigo extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'CÓDIGO DEL EQUIPO',
-                    style: tema.textTheme.labelSmall
-                        ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                  ),
+                  const EncabezadoSeccion('CÓDIGO DEL EQUIPO'),
                   const SizedBox(height: 4),
                   Text(
                     codigo,

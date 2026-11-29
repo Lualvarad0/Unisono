@@ -1,3 +1,5 @@
+import 'package:cloud_functions/cloud_functions.dart';
+
 import 'package:app_alabanzas/core/firestore/equipo_collections.dart';
 import 'package:app_alabanzas/core/firestore/firestore_repository.dart';
 import 'package:app_alabanzas/core/firestore/get_con_respaldo.dart';
@@ -5,13 +7,15 @@ import 'package:app_alabanzas/models/miembro.dart';
 
 /// Acceso a la subcolección `equipos/{equipoId}/miembros`.
 class MiembroRepository extends FirestoreRepository<Miembro> {
-  MiembroRepository({required String equipoId})
+  MiembroRepository({required this.equipoId})
       : super(
           coleccionDeEquipo(equipoId, 'miembros').withConverter<Miembro>(
             fromFirestore: Miembro.converter.fromFirestore,
             toFirestore: Miembro.converter.toFirestore,
           ),
         );
+
+  final String equipoId;
 
   /// El perfil de integrante ya vinculado a esta cuenta de Firebase Auth,
   /// si existe, DENTRO de este equipo. Para saber en qué equipo buscar en
@@ -58,5 +62,24 @@ class MiembroRepository extends FirestoreRepository<Miembro> {
         .whereType<int>();
     if (existentes.isEmpty) return 1;
     return existentes.reduce((a, b) => a > b ? a : b) + 1;
+  }
+
+  /// Alternativa a compartir el código a mano (ver `InvitarMiembroScreen`,
+  /// botón "Copiar mensaje"): manda el mismo código por correo con la
+  /// plantilla de Unísono. Pasa por la Cloud Function callable
+  /// `enviarInvitacionCorreo` — necesita el Admin SDK para mandar con
+  /// Resend sin exponer la API key al cliente, y ahí también se valida
+  /// que quien invita sea líder de este equipo.
+  Future<void> invitarPorCorreo({
+    required String email,
+    required String nombreInvitado,
+    required String rolTexto,
+  }) async {
+    await FirebaseFunctions.instance.httpsCallable('enviarInvitacionCorreo').call({
+      'equipoId': equipoId,
+      'email': email.trim(),
+      'nombreInvitado': nombreInvitado,
+      'rolTexto': rolTexto,
+    });
   }
 }
