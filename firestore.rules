@@ -188,6 +188,22 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Marcador para el correo de bienvenida al crear la cuenta — ver
+    // `AutenticacionService` (lo escribe el cliente apenas se crea una
+    // cuenta nueva, email+contraseña o "Continuar con Google") y la
+    // Cloud Function `alCrearCuenta` (lo lee y lo borra con el Admin
+    // SDK, que no pasa por estas reglas). Solo se puede crear el propio
+    // (`{uid}` = quien escribe), con el mismo correo de su token — nadie
+    // lo puede leer, editar ni borrar desde el cliente: es un buzón de
+    // un solo sentido hacia la función, igual que `reportesDeFalla`.
+    match /bienvenidasPendientes/{uid} {
+      allow read, update, delete: if false;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'creadoEn'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.creadoEn == request.time;
+    }
+
     // Reportes de falla desde la landing (sin login — ver
     // docs/SEGURIDAD.md). Cualquiera puede crear uno, nadie puede
     // leerlos, editarlos ni borrarlos desde el cliente — ni siquiera
