@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app_alabanzas/core/firestore/repositorio.dart';
@@ -31,27 +32,52 @@ class PerfilScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final usuario = context.read<AutenticacionService>().usuarioActual;
     final uid = usuario?.uid;
+    final temaBase = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Perfil')),
-      body: StreamBuilder<List<Miembro>>(
-        stream: context.read<Repositorio<Miembro>>().watchAll(),
-        builder: (context, snapshot) {
-          final coincidencias =
-              (snapshot.data ?? const <Miembro>[]).where((m) => m.uid == uid);
-          final miembro = coincidencias.isEmpty ? null : coincidencias.first;
-          return _Contenido(miembro: miembro, email: usuario?.email ?? '');
-        },
+    // Tipografía propia de esta pantalla nada más — Plus Jakarta Sans en
+    // vez del Inter que usa el resto de la app. `GoogleFonts...TextTheme`
+    // parte del `textTheme` ya definido en `AppTheme` (tamaños, pesos,
+    // letterSpacing ya afinados ahí) y solo le cambia la tipografía, así
+    // que Perfil no pierde ninguno de esos ajustes al cambiar de fuente.
+    final tema = temaBase.copyWith(
+      textTheme: GoogleFonts.plusJakartaSansTextTheme(temaBase.textTheme),
+    );
+
+    return Theme(
+      data: tema,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Perfil')),
+        body: StreamBuilder<List<Miembro>>(
+          stream: context.read<Repositorio<Miembro>>().watchAll(),
+          builder: (context, snapshot) {
+            final equipo = snapshot.data ?? const <Miembro>[];
+            final coincidencias = equipo.where((m) => m.uid == uid);
+            final miembro = coincidencias.isEmpty ? null : coincidencias.first;
+            return _Contenido(
+              miembro: miembro,
+              email: usuario?.email ?? '',
+              equipo: equipo,
+            );
+          },
+        ),
       ),
     );
   }
 }
 
 class _Contenido extends StatefulWidget {
-  const _Contenido({required this.miembro, required this.email});
+  const _Contenido({
+    required this.miembro,
+    required this.email,
+    required this.equipo,
+  });
 
   final Miembro? miembro;
   final String email;
+
+  /// Todo el equipo (con o sin roles) — hace falta para calcular si el
+  /// instrumento propio se muestra con número (`Miembro.etiquetaInstrumento`).
+  final List<Miembro> equipo;
 
   @override
   State<_Contenido> createState() => _ContenidoState();
@@ -147,9 +173,8 @@ class _ContenidoState extends State<_Contenido> {
                           _Insignia(icono: Icons.badge_outlined, texto: rol.nombreVisible),
                       _Insignia(
                         icono: Icons.music_note_outlined,
-                        texto: (miembro.instrumento?.isNotEmpty ?? false)
-                            ? miembro.instrumento!
-                            : 'Sin instrumento',
+                        texto: miembro.etiquetaInstrumento(widget.equipo) ??
+                            'Sin instrumento',
                       ),
                     ],
                   ),

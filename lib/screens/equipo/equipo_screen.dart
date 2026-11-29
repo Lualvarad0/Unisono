@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:provider/provider.dart';
@@ -66,6 +67,7 @@ class EquipoScreen extends StatelessWidget {
                         padding: const EdgeInsets.only(bottom: 8),
                         child: _TarjetaMiembro(
                           miembro: miembro,
+                          equipo: integrantes,
                           esVos: miembro.uid == uid,
                           editable: esLider,
                         ),
@@ -133,22 +135,73 @@ class _TarjetaCodigo extends StatelessWidget {
 class _TarjetaMiembro extends StatelessWidget {
   const _TarjetaMiembro({
     required this.miembro,
+    required this.equipo,
     required this.esVos,
     required this.editable,
   });
 
   final Miembro miembro;
+
+  /// Todo el equipo — hace falta para la etiqueta del instrumento
+  /// ("Guitarra 2") y para saber con quién se reparte el instrumento al
+  /// reasignar la posición.
+  final List<Miembro> equipo;
   final bool esVos;
   final bool editable;
 
-  Future<void> _editarRoles(BuildContext context) async {
+  /// Compañeros con el mismo instrumento (se incluye a `miembro`),
+  /// ordenados de forma estable (por posición ya asignada, y si no por
+  /// nombre) — ese orden ES la numeración 1..N que se muestra y edita,
+  /// así que corrige sola cualquier dato viejo sin posición asignada.
+  List<Miembro> _grupoInstrumento() {
+    final propio = miembro.instrumento;
+    if (propio == null || propio.isEmpty) return [miembro];
+    final grupo = equipo.where((m) => m.instrumento == propio).toList()
+      ..sort((a, b) {
+        final oa = a.ordenInstrumento ?? (1 << 30);
+        final ob = b.ordenInstrumento ?? (1 << 30);
+        if (oa != ob) return oa.compareTo(ob);
+        return a.nombre.compareTo(b.nombre);
+      });
+    return grupo;
+  }
+
+  Future<void> _editar(BuildContext context) async {
     final repositorio = context.read<MiembroRepository>();
-    final nuevosRoles = await showDialog<List<RolMiembro>>(
+    final grupo = _grupoInstrumento();
+    final posicionActual = grupo.indexWhere((m) => m.id == miembro.id) + 1;
+    final resultado = await showDialog<_ResultadoDialogoMiembro>(
       context: context,
-      builder: (_) => _DialogoRoles(rolesIniciales: miembro.roles),
+      builder: (_) => _DialogoEditarMiembro(
+        rolesIniciales: miembro.roles,
+        instrumento: miembro.instrumento,
+        tamanoGrupo: grupo.length,
+        posicionInicial: grupo.length > 1 ? posicionActual : null,
+      ),
     );
-    if (nuevosRoles == null) return;
-    await repositorio.actualizar(miembro.id, miembro.copyWith(roles: nuevosRoles));
+    if (resultado == null) return;
+    if (!setEquals(resultado.roles.toSet(), miembro.roles.toSet())) {
+      await repositorio.actualizar(miembro.id, miembro.copyWith(roles: resultado.roles));
+    }
+    final nuevaPosicion = resultado.posicion;
+    if (nuevaPosicion == null || nuevaPosicion == posicionActual) return;
+    // Reasignación del líder: intercambia la posición de `miembro` con
+    // quien la tuviera, y de paso deja a todo el grupo con una
+    // numeración 1..N prolija (ver orden de `_grupoInstrumento`) — así
+    // un dato viejo sin posición asignada se corrige solo la primera
+    // vez que el líder abre este diálogo para ese grupo.
+    for (var i = 0; i < grupo.length; i++) {
+      final integrante = grupo[i];
+      final posicionFinal = integrante.id == miembro.id
+          ? nuevaPosicion
+          : (i + 1 == nuevaPosicion ? posicionActual : i + 1);
+      if (integrante.ordenInstrumento != posicionFinal) {
+        await repositorio.actualizar(
+          integrante.id,
+          integrante.copyWith(ordenInstrumento: posicionFinal),
+        );
+      }
+    }
   }
 
   @override
@@ -159,9 +212,10 @@ class _TarjetaMiembro extends StatelessWidget {
         : miembro.nombre.trim()[0].toUpperCase();
 
     final foto = miembro.fotoUrl;
+    final etiquetaInstrumento = miembro.etiquetaInstrumento(equipo);
     return Card(
       child: ListTile(
-        onTap: editable ? () => _editarRoles(context) : null,
+        onTap: editable ? () => _editar(context) : null,
         leading: GestureDetector(
           onTap: foto == null ? null : () => mostrarFotoCompleta(context, foto),
           child: CircleAvatar(
@@ -187,6 +241,13 @@ class _TarjetaMiembro extends StatelessWidget {
                   visualDensity: VisualDensity.compact,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
+            if (etiquetaInstrumento != null)
+              Chip(
+                avatar: const Icon(Icons.music_note_outlined, size: 16),
+                label: Text(etiquetaInstrumento),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
           ],
         ),
         trailing: editable ? const Icon(Icons.edit_outlined, size: 20) : null,
@@ -195,46 +256,103 @@ class _TarjetaMiembro extends StatelessWidget {
   }
 }
 
-class _DialogoRoles extends StatefulWidget {
-  const _DialogoRoles({required this.rolesIniciales});
+typedef _ResultadoDialogoMiembro = ({List<RolMiembro> roles, int? posicion});
+
+class _DialogoEditarMiembro extends StatefulWidget {
+  const _DialogoEditarMiembro({
+    required this.rolesIniciales,
+    required this.instrumento,
+    required this.tamanoGrupo,
+    required this.posicionInicial,
+  });
 
   final List<RolMiembro> rolesIniciales;
+  final String? instrumento;
+
+  /// Cuántas personas comparten `instrumento` (incluido este miembro).
+  final int tamanoGrupo;
+
+  /// `null` cuando no hay nadie más con el mismo instrumento — ahí no
+  /// tiene sentido mostrar un selector de posición (no hay con quién
+  /// repartirse un número).
+  final int? posicionInicial;
 
   @override
-  State<_DialogoRoles> createState() => _DialogoRolesState();
+  State<_DialogoEditarMiembro> createState() => _DialogoEditarMiembroState();
 }
 
-class _DialogoRolesState extends State<_DialogoRoles> {
+class _DialogoEditarMiembroState extends State<_DialogoEditarMiembro> {
   late final Set<RolMiembro> _seleccionados = {...widget.rolesIniciales};
+  late int? _posicion = widget.posicionInicial;
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Roles'),
-      content: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final rol in RolMiembro.values)
-            FilterChip(
-              label: Text(rol.nombreVisible),
-              selected: _seleccionados.contains(rol),
-              onSelected: (marcado) => setState(() {
-                if (marcado) {
-                  _seleccionados.add(rol);
-                } else {
-                  _seleccionados.remove(rol);
-                }
-              }),
+      title: const Text('Editar integrante'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Roles', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final rol in RolMiembro.values)
+                  FilterChip(
+                    label: Text(rol.nombreVisible),
+                    selected: _seleccionados.contains(rol),
+                    onSelected: (marcado) => setState(() {
+                      if (marcado) {
+                        _seleccionados.add(rol);
+                      } else {
+                        _seleccionados.remove(rol);
+                      }
+                    }),
+                  ),
+              ],
             ),
-        ],
+            if (_posicion != null) ...[
+              const SizedBox(height: 20),
+              Text(
+                'Posición de ${widget.instrumento}',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Hay ${widget.tamanoGrupo} personas con este instrumento — '
+                'elegí cuál es cuál.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<int>(
+                initialValue: _posicion,
+                items: [
+                  for (var i = 1; i <= widget.tamanoGrupo; i++)
+                    DropdownMenuItem(
+                      value: i,
+                      child: Text('${widget.instrumento} $i'),
+                    ),
+                ],
+                onChanged: (valor) => setState(() => _posicion = valor),
+              ),
+            ],
+          ],
+        ),
       ),
       actions: [
         AccionesDialogo(
           textoSecundario: 'Cancelar',
           onSecundario: () => Navigator.of(context).pop(),
           textoPrimario: 'Guardar',
-          onPrimario: () => Navigator.of(context).pop(_seleccionados.toList()),
+          onPrimario: () => Navigator.of(context).pop((
+            roles: _seleccionados.toList(),
+            posicion: _posicion,
+          )),
         ),
       ],
     );

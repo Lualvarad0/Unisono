@@ -41,4 +41,22 @@ class MiembroRepository extends FirestoreRepository<Miembro> {
         await consultarConRespaldo(collection.where('uid', isNull: true));
     return resultado.docs.map((doc) => doc.data()).toList();
   }
+
+  /// Próximo número libre para `instrumento` dentro de este equipo —
+  /// "por orden de llegada" (quien ya estaba se queda con el suyo, el
+  /// que recién lo elige se suma al final) — excluye `excluirMiembroId`
+  /// (quien está guardando su propio perfil ahora mismo) para no
+  /// contarse a sí mismo si ya tenía ese mismo instrumento antes.
+  Future<int> siguienteOrdenInstrumento(
+    String instrumento, {
+    String? excluirMiembroId,
+  }) async {
+    final equipo = await fetchAll();
+    final existentes = equipo
+        .where((m) => m.id != excluirMiembroId && m.instrumento == instrumento)
+        .map((m) => m.ordenInstrumento)
+        .whereType<int>();
+    if (existentes.isEmpty) return 1;
+    return existentes.reduce((a, b) => a > b ? a : b) + 1;
+  }
 }

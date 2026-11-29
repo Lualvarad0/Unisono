@@ -18,6 +18,20 @@ extension RolMiembroNombre on RolMiembro {
       };
 }
 
+/// Opciones fijas que ofrece el selector de instrumento en Editar mi
+/// perfil — "Otro" es la válvula de escape para lo que no está en la
+/// lista; cuando alguien la elige, el texto que escribe pasa a ser el
+/// `instrumento` guardado (no la palabra "Otro" misma).
+const instrumentosPredefinidos = [
+  'Batería',
+  'Guitarra',
+  'Bajo',
+  'Piano',
+  'Voz',
+  'Corista',
+  'Otro',
+];
+
 /// Qué tan cómodo está alguien con su instrumento — informativo nada más
 /// (no cambia permisos ni funcionalidad), pensado para que el líder sepa
 /// a quién pedirle qué a la hora de armar un setlist.
@@ -42,6 +56,7 @@ class Miembro extends Equatable {
     this.fechaNacimiento,
     this.telefono,
     this.instrumento,
+    this.ordenInstrumento,
     this.nivelInstrumento,
     this.fotoUrl,
     this.fcmToken,
@@ -67,9 +82,19 @@ class Miembro extends Equatable {
   /// etc.) — texto libre para no forzar un formato de número.
   final String? telefono;
 
-  /// Ej. "Guitarra", "Batería", "Voz". Texto libre a propósito: cubre
-  /// cualquier instrumento sin tener que mantener una lista cerrada.
+  /// Ej. "Guitarra", "Batería", "Voz". Viene del selector de
+  /// `instrumentosPredefinidos` en Editar mi perfil; si alguien elige
+  /// "Otro" ahí, este campo guarda lo que escribió, no la palabra "Otro".
   final String? instrumento;
+
+  /// Puesto entre quienes comparten el mismo `instrumento` en el equipo
+  /// — "Guitarra 1", "Guitarra 2" — asignado por orden de llegada (ver
+  /// `MiembroRepository.siguienteOrdenInstrumento`) pero reasignable a
+  /// mano por el líder (ver `_DialogoEditarMiembro` en
+  /// `equipo_screen.dart`). Solo importa — y solo se muestra, ver
+  /// `Miembro.etiquetaInstrumento` — cuando hay más de una persona con
+  /// el mismo instrumento; con una sola, alcanza con el nombre solo.
+  final int? ordenInstrumento;
 
   final NivelInstrumento? nivelInstrumento;
 
@@ -119,6 +144,20 @@ class Miembro extends Equatable {
     return campos.where((completo) => completo).length / campos.length;
   }
 
+  /// Texto a mostrar para el instrumento de esta persona DENTRO de
+  /// `equipo` (la lista completa de integrantes del equipo, con roles o
+  /// sin ellos) — `null` si no tiene instrumento definido. Agrega el
+  /// número ("Guitarra 2") solo cuando hay más de una persona con el
+  /// mismo `instrumento` en el equipo; si es la única, queda sin número.
+  String? etiquetaInstrumento(List<Miembro> equipo) {
+    final propio = instrumento;
+    if (propio == null || propio.isEmpty) return null;
+    final companeros = equipo.where((m) => m.instrumento == propio);
+    if (companeros.length <= 1) return propio;
+    final orden = ordenInstrumento;
+    return orden == null ? propio : '$propio $orden';
+  }
+
   factory Miembro.fromMap(String id, Map<String, dynamic> map) {
     final rolesRaw = map['roles'] as List<dynamic>? ?? const [];
     final nivelRaw = map['nivelInstrumento'] as String?;
@@ -138,6 +177,7 @@ class Miembro extends Equatable {
       fechaNacimiento: (map['fechaNacimiento'] as Timestamp?)?.toDate(),
       telefono: map['telefono'] as String?,
       instrumento: map['instrumento'] as String?,
+      ordenInstrumento: map['ordenInstrumento'] as int?,
       nivelInstrumento: nivelRaw == null
           ? null
           : NivelInstrumento.values.firstWhere(
@@ -159,6 +199,7 @@ class Miembro extends Equatable {
             : Timestamp.fromDate(fechaNacimiento!),
         'telefono': telefono,
         'instrumento': instrumento,
+        'ordenInstrumento': ordenInstrumento,
         'nivelInstrumento': nivelInstrumento?.name,
         'fotoUrl': fotoUrl,
         'fcmToken': fcmToken,
@@ -172,6 +213,7 @@ class Miembro extends Equatable {
     String? fotoUrl,
     bool limpiarFoto = false,
     String? fcmToken,
+    int? ordenInstrumento,
   }) {
     return Miembro(
       id: id,
@@ -182,6 +224,7 @@ class Miembro extends Equatable {
       fechaNacimiento: fechaNacimiento,
       telefono: telefono,
       instrumento: instrumento,
+      ordenInstrumento: ordenInstrumento ?? this.ordenInstrumento,
       nivelInstrumento: nivelInstrumento,
       fotoUrl: limpiarFoto ? null : (fotoUrl ?? this.fotoUrl),
       fcmToken: fcmToken ?? this.fcmToken,
@@ -203,6 +246,7 @@ class Miembro extends Equatable {
         fechaNacimiento,
         telefono,
         instrumento,
+        ordenInstrumento,
         nivelInstrumento,
         fotoUrl,
         fcmToken,
