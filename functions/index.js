@@ -1,14 +1,8 @@
 const { setGlobalOptions } = require("firebase-functions");
-const { onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
-// Trigger "después de creada la cuenta" (`auth.user().onCreate`) solo
-// existe en la API v1 de firebase-functions — v2 (ver el resto de este
-// archivo) todavía no tiene un equivalente no bloqueante para esto, solo
-// `beforeUserCreated`/`beforeUserSignedIn`, que no es lo que hace falta
-// para un correo de bienvenida (no puede frenar ni cambiar el alta).
-const functionsV1 = require("firebase-functions/v1");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const { parseLacuerdaHtml } = require("./lacuerda");
@@ -287,19 +281,31 @@ exports.enviarInvitacionCorreo = onCall(
  * `User` de Firebase Auth. Todavía no existe el `Miembro` en este punto
  * (elegir/crear equipo es el paso siguiente), así que el saludo es
  * genérico, sin nombre.
+ *
+ * No es un trigger de Auth: el `auth.user().onCreate` de v1 quedó
+ * indesplegable (Gen1 sin runtime de Node soportado en este proyecto) y
+ * su reemplazo v2 (`beforeUserCreated`) solo existe en proyectos con
+ * Identity Platform, que este no tiene. En vez de eso, el cliente
+ * (`AutenticacionService`) escribe un marcador en
+ * `bienvenidasPendientes/{uid}` apenas crea la cuenta, y esta función
+ * (`onDocumentCreated`, Gen2 normal) lo recoge y manda el correo —
+ * totalmente desacoplado del alta real: si esto falla o tarda, no
+ * afecta para nada el login/registro de quien se anota.
  */
-exports.alCrearCuenta = functionsV1
-  .runWith({ secrets: [RESEND_API_KEY] })
-  .auth.user()
-  .onCreate(async (user) => {
-    if (!user.email) return;
+exports.alCrearCuenta = onDocumentCreated(
+  { document: "bienvenidasPendientes/{uid}", secrets: [RESEND_API_KEY] },
+  async (event) => {
+    const datos = event.data?.data();
+    if (!datos?.email) return;
     await enviarCorreo({
       apiKey: RESEND_API_KEY.value(),
-      to: user.email,
+      to: datos.email,
       subject: "¡Bienvenido a Unísono!",
       html: plantillaBienvenida(),
     });
-  });
+    await event.data.ref.delete();
+  },
+);
 
 /**
  * El líder inicia "Modo en vivo": `cancionActivaId` pasa de vacío a tener

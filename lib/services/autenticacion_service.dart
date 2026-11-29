@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -44,12 +45,34 @@ class AutenticacionService {
     required String contrasena,
   }) async {
     try {
-      await _auth.createUserWithEmailAndPassword(
+      final credencial = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: contrasena,
       );
+      await _marcarBienvenidaPendiente(credencial.user);
     } on FirebaseAuthException catch (e) {
       throw AutenticacionExcepcion(_mensaje(e.code));
+    }
+  }
+
+  /// Marca `bienvenidasPendientes/{uid}` para que la Cloud Function
+  /// `alCrearCuenta` (ver `functions/index.js`) mande el correo de
+  /// bienvenida — desacoplado a propósito: si esto falla (sin conexión
+  /// en el peor momento, por ejemplo) no debe frenar ni hacer fallar el
+  /// alta real, que ya ocurrió en Firebase Auth. El correo es "nice to
+  /// have", la cuenta no.
+  Future<void> _marcarBienvenidaPendiente(User? user) async {
+    if (user?.email == null) return;
+    try {
+      await FirebaseFirestore.instance
+          .collection('bienvenidasPendientes')
+          .doc(user!.uid)
+          .set({
+        'email': user.email,
+        'creadoEn': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      // Ver comentario arriba: nunca debe propagarse.
     }
   }
 
@@ -99,7 +122,10 @@ class AutenticacionService {
         accessToken: credencialesGoogle.accessToken,
         idToken: credencialesGoogle.idToken,
       );
-      await _auth.signInWithCredential(credencial);
+      final resultado = await _auth.signInWithCredential(credencial);
+      if (resultado.additionalUserInfo?.isNewUser ?? false) {
+        await _marcarBienvenidaPendiente(resultado.user);
+      }
       return true;
     } on FirebaseAuthException catch (e) {
       throw AutenticacionExcepcion(_mensaje(e.code));
