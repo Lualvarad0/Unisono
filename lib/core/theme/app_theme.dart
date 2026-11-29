@@ -116,16 +116,23 @@ class AppTheme {
       // El título de la AppBar es el "dónde estoy parado" de cada
       // pantalla (Perfil, Mi equipo, Editar perfil...) — antes salía en
       // el gris/negro neutro de `onSurface` igual que cualquier otro
-      // texto, así que no se distinguía de un lugar más. Acá pasa al
-      // acento + Poppins bien negrita, mismo tratamiento que
-      // `EncabezadoSeccion`, para que ese título se note de un vistazo
-      // apenas se entra a una pantalla nueva.
+      // texto, chico y sin peso, así que no se distinguía de un lugar
+      // más. Acá pasa al acento + Poppins bien negrita y más grande que
+      // el `titleLarge` por defecto — mismo tratamiento que
+      // `EncabezadoSeccion` — para que se note de entrada apenas se
+      // entra a una pantalla nueva. Los íconos (flecha de volver,
+      // acciones) pasan al mismo acento: antes quedaban en el gris/negro
+      // neutro de siempre, que ya no hacía juego con el título azul de
+      // al lado.
       appBarTheme: AppBarTheme(
         titleTextStyle: GoogleFonts.poppins(
           textStyle: textTheme.titleLarge,
           color: acento,
           fontWeight: FontWeight.w800,
+          fontSize: 23,
         ),
+        iconTheme: const IconThemeData(color: acento),
+        actionsIconTheme: const IconThemeData(color: acento),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,

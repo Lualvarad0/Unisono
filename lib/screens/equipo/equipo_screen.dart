@@ -170,6 +170,10 @@ class _TarjetaMiembro extends StatelessWidget {
     final resultado = await showDialog<_ResultadoDialogoMiembro>(
       context: context,
       builder: (_) => _DialogoEditarMiembro(
+        nombreIntegrante: miembro.nombre,
+        // Nunca a uno mismo — eliminarse del equipo siendo el único
+        // líder lo dejaría sin nadie que pueda revertirlo.
+        puedeEliminar: !esVos,
         rolesIniciales: miembro.roles,
         instrumento: miembro.instrumento,
         tamanoGrupo: grupo.length,
@@ -177,6 +181,10 @@ class _TarjetaMiembro extends StatelessWidget {
       ),
     );
     if (resultado == null) return;
+    if (resultado.eliminar) {
+      await repositorio.eliminar(miembro.id);
+      return;
+    }
     if (!setEquals(resultado.roles.toSet(), miembro.roles.toSet())) {
       await repositorio.actualizar(miembro.id, miembro.copyWith(roles: resultado.roles));
     }
@@ -253,16 +261,27 @@ class _TarjetaMiembro extends StatelessWidget {
   }
 }
 
-typedef _ResultadoDialogoMiembro = ({List<RolMiembro> roles, int? posicion});
+typedef _ResultadoDialogoMiembro = ({
+  List<RolMiembro> roles,
+  int? posicion,
+  bool eliminar,
+});
 
 class _DialogoEditarMiembro extends StatefulWidget {
   const _DialogoEditarMiembro({
+    required this.nombreIntegrante,
+    required this.puedeEliminar,
     required this.rolesIniciales,
     required this.instrumento,
     required this.tamanoGrupo,
     required this.posicionInicial,
   });
 
+  final String nombreIntegrante;
+
+  /// `false` para uno mismo (ver `_TarjetaMiembro._editar`) — ahí no se
+  /// muestra la opción de eliminar.
+  final bool puedeEliminar;
   final List<RolMiembro> rolesIniciales;
   final String? instrumento;
 
@@ -281,6 +300,43 @@ class _DialogoEditarMiembro extends StatefulWidget {
 class _DialogoEditarMiembroState extends State<_DialogoEditarMiembro> {
   late final Set<RolMiembro> _seleccionados = {...widget.rolesIniciales};
   late int? _posicion = widget.posicionInicial;
+
+  /// Confirmación anidada (mismo patrón que `_confirmarSalirSinGuardar`
+  /// en el editor de letras: `FilledButton` en rojo de error para la
+  /// acción destructiva) — si confirma, cierra este diálogo entero con
+  /// `eliminar: true` en vez de volver a mostrar el de edición.
+  Future<void> _confirmarEliminar() async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('¿Eliminar del equipo?'),
+        content: Text(
+          '${widget.nombreIntegrante} va a perder el acceso a este equipo '
+          '— esto no se puede deshacer.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar == true && mounted) {
+      Navigator.of(context).pop((
+        roles: <RolMiembro>[],
+        posicion: null,
+        eliminar: true,
+      ));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -338,6 +394,26 @@ class _DialogoEditarMiembroState extends State<_DialogoEditarMiembro> {
                 onChanged: (valor) => setState(() => _posicion = valor),
               ),
             ],
+            if (widget.puedeEliminar) ...[
+              const SizedBox(height: 24),
+              const Divider(),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _confirmarEliminar,
+                  icon: Icon(
+                    Icons.person_remove_outlined,
+                    size: 20,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  label: Text(
+                    'Eliminar del equipo',
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -349,6 +425,7 @@ class _DialogoEditarMiembroState extends State<_DialogoEditarMiembro> {
           onPrimario: () => Navigator.of(context).pop((
             roles: _seleccionados.toList(),
             posicion: _posicion,
+            eliminar: false,
           )),
         ),
       ],

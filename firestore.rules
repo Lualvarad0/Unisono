@@ -35,6 +35,18 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/usuarioEquipo/$(request.auth.uid)).data.equipoId;
     }
 
+    // `usuarioEquipo/{uid}` guarda tanto `equipoId` como `miembroId` (ver
+    // su `allow create`, abajo) — así una regla puede resolver el propio
+    // `Miembro` de quien pide algo con un `get()` puntual, sin necesitar
+    // una query. Lo usa `esLiderQueNoEsElMismo`, para "eliminar
+    // integrante" (ver `EquipoScreen`, diálogo de edición).
+    function esLiderQueNoEsElMismo(equipoId, miembroId) {
+      let datos = get(/databases/$(database)/documents/usuarioEquipo/$(request.auth.uid)).data;
+      return datos.equipoId == equipoId &&
+        datos.miembroId != miembroId &&
+        'lider' in get(/databases/$(database)/documents/equipos/$(equipoId)/miembros/$(datos.miembroId)).data.roles;
+    }
+
     // El directorio de equipos en sí. `get` puntual sí (hace falta
     // conocer el equipoId exacto, que es un ID autogenerado de 20
     // caracteres — no algo adivinable), pero `list` no: buscar por
@@ -135,7 +147,12 @@ service cloud.firestore {
           (equipoDeUsuario() == equipoId && request.resource.data.uid == resource.data.uid) ||
           (resource.data.uid == null && request.resource.data.uid == request.auth.uid)
         );
-        allow delete: if false;
+        // Solo el líder, y nunca a sí mismo (ver
+        // `esLiderQueNoEsElMismo`) — eliminarse a uno mismo siendo el
+        // único líder dejaría el equipo sin nadie que pueda revertirlo;
+        // el cliente ya evita mostrar esa opción (`EquipoScreen`), esto
+        // la cierra también del lado del servidor.
+        allow delete: if request.auth != null && esLiderQueNoEsElMismo(equipoId, miembroId);
       }
     }
 
