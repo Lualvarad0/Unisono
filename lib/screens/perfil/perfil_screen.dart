@@ -12,6 +12,7 @@ import 'package:app_alabanzas/screens/notas/mis_notas_screen.dart';
 import 'package:app_alabanzas/screens/perfil/acerca_de_screen.dart';
 import 'package:app_alabanzas/screens/perfil/apariencia_screen.dart';
 import 'package:app_alabanzas/screens/perfil/editar_perfil_screen.dart';
+import 'package:app_alabanzas/widgets/encabezado_seccion.dart';
 import 'package:app_alabanzas/widgets/visor_foto.dart';
 
 /// Pestaña "Perfil": quién sos (nombre, correo, roles, datos personales,
@@ -95,103 +96,89 @@ class _ContenidoState extends State<_Contenido> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
       children: [
-        // Encabezado tipo "tarjeta de cuenta" — el mismo patrón que
-        // Google/Apple usan arriba de sus pantallas de cuenta: avatar
-        // grande arriba, datos personales debajo, y la edición vive en la
-        // lista de opciones (fila "Editar mi perfil"), no acá arriba.
+        // Encabezado tipo "tarjeta de cuenta" centrada — mismo patrón que
+        // Google/Apple usan arriba de sus pantallas de cuenta. El avatar
+        // lleva su propio distintivo de cámara encima (en vez de un botón
+        // "Cambiar foto" aparte) porque es el gesto esperado en ese tipo
+        // de pantalla y libera lugar para que el nombre/correo queden
+        // centrados en vez de empujados por un botón al lado. La edición
+        // de datos sigue viviendo en la lista de opciones ("Editar mi
+        // perfil"), no acá arriba.
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    _Avatar(
-                      iniciales: iniciales,
-                      fotoUrl: miembro?.fotoUrl,
-                      subiendo: _subiendoFoto,
-                    ),
-                    const SizedBox(width: 16),
-                    if (miembro != null)
-                      OutlinedButton(
-                        onPressed: _subiendoFoto ? null : _cambiarFoto,
-                        // El tema global fija `minimumSize:
-                        // Size.fromHeight(56)` para los botones grandes
-                        // de formulario (ancho infinito a propósito, ver
-                        // AppTheme) — acá, adentro de un Row sin
-                        // Expanded, ese ancho infinito no tiene dónde
-                        // resolverse. Este botón es chico a propósito
-                        // (al lado del avatar, no ocupa la fila entera).
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 40),
-                        ),
-                        child: const Text('Cambiar foto'),
-                      ),
-                  ],
+                _Avatar(
+                  iniciales: iniciales,
+                  fotoUrl: miembro?.fotoUrl,
+                  subiendo: _subiendoFoto,
+                  onCambiarFoto: miembro == null ? null : _cambiarFoto,
                 ),
                 const SizedBox(height: 16),
                 Text(
                   nombre.isEmpty ? 'Sin nombre' : nombre,
-                  style:
-                      tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+                  textAlign: TextAlign.center,
+                  style: tema.textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   widget.email,
+                  textAlign: TextAlign.center,
                   style: tema.textTheme.bodyMedium
                       ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
                 ),
                 if (miembro != null) ...[
                   const SizedBox(height: 14),
-                  Row(
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Expanded(
-                        child: _CampoInfo(
-                          etiqueta: 'Rol',
-                          valor: miembro.roles.isEmpty
-                              ? 'Sin asignar'
-                              : miembro.roles.map((r) => r.nombreVisible).join(', '),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _CampoInfo(
-                          etiqueta: 'Instrumento',
-                          valor: (miembro.instrumento?.isNotEmpty ?? false)
-                              ? miembro.instrumento!
-                              : 'Sin definir',
-                        ),
+                      if (miembro.roles.isEmpty)
+                        const _Insignia(
+                          icono: Icons.badge_outlined,
+                          texto: 'Sin rol asignado',
+                        )
+                      else
+                        for (final rol in miembro.roles)
+                          _Insignia(icono: Icons.badge_outlined, texto: rol.nombreVisible),
+                      _Insignia(
+                        icono: Icons.music_note_outlined,
+                        texto: (miembro.instrumento?.isNotEmpty ?? false)
+                            ? miembro.instrumento!
+                            : 'Sin instrumento',
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
                   Row(
                     children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: miembro.progresoPerfil,
-                            minHeight: 6,
-                            backgroundColor: tema.colorScheme.surfaceContainerHighest,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
                       Text(
-                        '${(miembro.progresoPerfil * 100).round()}%',
+                        'Perfil completo',
                         style: tema.textTheme.bodySmall
                             ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
                       ),
+                      const Spacer(),
+                      Text(
+                        '${(miembro.progresoPerfil * 100).round()}%',
+                        style: tema.textTheme.bodySmall?.copyWith(
+                          color: tema.colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Perfil completo',
-                    style: tema.textTheme.bodySmall
-                        ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: miembro.progresoPerfil,
+                      minHeight: 6,
+                      backgroundColor: tema.colorScheme.surfaceContainerHighest,
+                    ),
                   ),
                 ],
               ],
@@ -204,6 +191,8 @@ class _ContenidoState extends State<_Contenido> {
                 (miembro.instrumento?.isNotEmpty ?? false) ||
                 miembro.nivelInstrumento != null)) ...[
           const SizedBox(height: 24),
+          const EncabezadoSeccion('DATOS PERSONALES'),
+          const SizedBox(height: 10),
           Card(
             margin: EdgeInsets.zero,
             child: Column(
@@ -212,25 +201,25 @@ class _ContenidoState extends State<_Contenido> {
                 tiles: [
                   if (miembro.edad != null)
                     ListTile(
-                      leading: const Icon(Icons.cake_outlined),
+                      leading: const _IconoOpcion(Icons.cake_outlined),
                       title: const Text('Edad'),
                       trailing: Text('${miembro.edad} años'),
                     ),
                   if (miembro.telefono?.isNotEmpty ?? false)
                     ListTile(
-                      leading: const Icon(Icons.call_outlined),
+                      leading: const _IconoOpcion(Icons.call_outlined),
                       title: const Text('Teléfono'),
                       trailing: Text(miembro.telefono!),
                     ),
                   if (miembro.instrumento?.isNotEmpty ?? false)
                     ListTile(
-                      leading: const Icon(Icons.music_note_outlined),
+                      leading: const _IconoOpcion(Icons.music_note_outlined),
                       title: const Text('Instrumento'),
                       trailing: Text(miembro.instrumento!),
                     ),
                   if (miembro.nivelInstrumento != null)
                     ListTile(
-                      leading: const Icon(Icons.trending_up),
+                      leading: const _IconoOpcion(Icons.trending_up),
                       title: const Text('Nivel'),
                       trailing: Text(miembro.nivelInstrumento!.nombreVisible),
                     ),
@@ -240,13 +229,15 @@ class _ContenidoState extends State<_Contenido> {
           ),
         ],
         const SizedBox(height: 24),
+        const EncabezadoSeccion('CUENTA'),
+        const SizedBox(height: 10),
         // Lista de opciones agrupada — mismo patrón visual que una
         // pantalla de Ajustes nativa: filas con ícono + título + flecha,
         // separadas por líneas finas, en vez de botones sueltos con
         // borde propio cada uno. "Acerca de" queda al final a propósito
         // — es la última decisión que alguien busca en unos Ajustes,
-        // justo antes de Cerrar sesión (que queda en su propia tarjeta,
-        // separada por ser una acción distinta a las demás).
+        // justo antes de Cerrar sesión (que queda fuera de esta tarjeta,
+        // por ser una acción distinta a las demás, no una navegación).
         Card(
           margin: EdgeInsets.zero,
           child: Column(
@@ -255,7 +246,7 @@ class _ContenidoState extends State<_Contenido> {
               tiles: [
                 if (miembro != null)
                   ListTile(
-                    leading: const Icon(Icons.manage_accounts_outlined),
+                    leading: const _IconoOpcion(Icons.manage_accounts_outlined),
                     title: const Text('Editar mi perfil'),
                     subtitle: const Text('Nombre, instrumento'),
                     trailing: const Icon(Icons.chevron_right),
@@ -266,7 +257,7 @@ class _ContenidoState extends State<_Contenido> {
                     ),
                   ),
                 ListTile(
-                  leading: const Icon(Icons.groups_outlined),
+                  leading: const _IconoOpcion(Icons.groups_outlined),
                   title: const Text('Mi equipo'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
@@ -274,7 +265,7 @@ class _ContenidoState extends State<_Contenido> {
                   ),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.sticky_note_2_outlined),
+                  leading: const _IconoOpcion(Icons.sticky_note_2_outlined),
                   title: const Text('Mis notas'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
@@ -282,7 +273,7 @@ class _ContenidoState extends State<_Contenido> {
                   ),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.dark_mode_outlined),
+                  leading: const _IconoOpcion(Icons.dark_mode_outlined),
                   title: const Text('Apariencia'),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -296,6 +287,7 @@ class _ContenidoState extends State<_Contenido> {
                         style: tema.textTheme.bodyMedium
                             ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
                       ),
+                      const SizedBox(width: 4),
                       const Icon(Icons.chevron_right),
                     ],
                   ),
@@ -304,7 +296,7 @@ class _ContenidoState extends State<_Contenido> {
                   ),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.info_outline),
+                  leading: const _IconoOpcion(Icons.info_outline),
                   title: const Text('Acerca de Unísono'),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -314,6 +306,7 @@ class _ContenidoState extends State<_Contenido> {
                         style: tema.textTheme.bodyMedium
                             ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
                       ),
+                      const SizedBox(width: 4),
                       const Icon(Icons.chevron_right),
                     ],
                   ),
@@ -325,16 +318,19 @@ class _ContenidoState extends State<_Contenido> {
             ).toList(),
           ),
         ),
-        const SizedBox(height: 24),
-        Card(
-          margin: EdgeInsets.zero,
-          child: ListTile(
-            leading: Icon(Icons.logout, color: tema.colorScheme.error),
-            title: Text(
+        const SizedBox(height: 28),
+        // Fuera de toda tarjeta a propósito: es una acción destructiva,
+        // no una fila de navegación más — ponerla en una Card con la
+        // misma forma que las filas de arriba la hacía leerse como "una
+        // opción más" en vez de la única acción que termina la sesión.
+        Center(
+          child: TextButton.icon(
+            onPressed: () => context.read<AutenticacionService>().cerrarSesion(),
+            icon: Icon(Icons.logout, color: tema.colorScheme.error),
+            label: Text(
               'Cerrar sesión',
-              style: TextStyle(color: tema.colorScheme.error),
+              style: TextStyle(color: tema.colorScheme.error, fontWeight: FontWeight.w600),
             ),
-            onTap: () => context.read<AutenticacionService>().cerrarSesion(),
           ),
         ),
       ],
@@ -342,39 +338,60 @@ class _ContenidoState extends State<_Contenido> {
   }
 }
 
-/// Caja "Rol" / "Instrumento" debajo del nombre — a un vistazo, sin
-/// tener que abrir Editar mi perfil para ver qué instrumento toca cada
-/// quién (útil en Mi equipo tanto como acá).
-class _CampoInfo extends StatelessWidget {
-  const _CampoInfo({required this.etiqueta, required this.valor});
+/// Distintivo chico con ícono — rol e instrumento debajo del nombre, a
+/// un vistazo, sin tener que abrir Editar mi perfil para ver qué
+/// instrumento toca cada quién.
+class _Insignia extends StatelessWidget {
+  const _Insignia({required this.icono, required this.texto});
 
-  final String etiqueta;
-  final String valor;
+  final IconData icono;
+  final String texto;
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: tema.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(AppTheme.radio),
+        color: tema.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(999),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
+          Icon(icono, size: 15, color: tema.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 6),
           Text(
-            etiqueta,
-            style: tema.textTheme.bodySmall
-                ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            valor,
-            style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            texto,
+            style: tema.textTheme.labelLarge
+                ?.copyWith(color: tema.colorScheme.onSurface),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Ícono de cada fila de la lista de opciones, dentro de un círculo con
+/// el acento bien tenue — mismo truco que usan Ajustes de iOS/Android
+/// para que una lista larga de filas no se lea como texto plano
+/// repetido: el ojo engancha primero con la forma/color del círculo.
+class _IconoOpcion extends StatelessWidget {
+  const _IconoOpcion(this.icono);
+
+  final IconData icono;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: tema.colorScheme.primary.withValues(alpha: 0.12),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(icono, size: 19, color: tema.colorScheme.primary),
     );
   }
 }
@@ -384,11 +401,13 @@ class _Avatar extends StatelessWidget {
     required this.iniciales,
     required this.fotoUrl,
     required this.subiendo,
+    this.onCambiarFoto,
   });
 
   final String iniciales;
   final String? fotoUrl;
   final bool subiendo;
+  final VoidCallback? onCambiarFoto;
 
   @override
   Widget build(BuildContext context) {
@@ -397,33 +416,56 @@ class _Avatar extends StatelessWidget {
     return GestureDetector(
       onTap: foto == null ? null : () => mostrarFotoCompleta(context, foto),
       child: Stack(
-      children: [
-        CircleAvatar(
-          radius: 32,
-          backgroundColor: AppTheme.acento.withValues(alpha: 0.16),
-          backgroundImage: foto == null ? null : NetworkImage(foto),
-          child: foto != null
-              ? null
-              : Text(
-                  iniciales,
-                  style: tema.textTheme.headlineSmall?.copyWith(
-                    color: tema.colorScheme.primary,
-                    fontWeight: FontWeight.w700,
+        clipBehavior: Clip.none,
+        children: [
+          CircleAvatar(
+            radius: 44,
+            backgroundColor: AppTheme.acento.withValues(alpha: 0.16),
+            backgroundImage: foto == null ? null : NetworkImage(foto),
+            child: foto != null
+                ? null
+                : Text(
+                    iniciales,
+                    style: tema.textTheme.headlineMedium?.copyWith(
+                      color: tema.colorScheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
+          ),
+          if (subiendo)
+            Positioned.fill(
+              child: CircleAvatar(
+                backgroundColor: Colors.black.withValues(alpha: 0.45),
+                child: const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 ),
-        ),
-        if (subiendo)
-          Positioned.fill(
-            child: CircleAvatar(
-              backgroundColor: Colors.black.withValues(alpha: 0.45),
-              child: const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
               ),
             ),
-          ),
-      ],
+          // Distintivo de cámara superpuesto en vez del botón "Cambiar
+          // foto" aparte de antes — mismo gesto que WhatsApp/Instagram
+          // usan en su pantalla de perfil, y deja el encabezado centrado
+          // sin un botón al costado empujando el layout.
+          if (onCambiarFoto != null && !subiendo)
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: GestureDetector(
+                onTap: onCambiarFoto,
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: tema.colorScheme.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: tema.colorScheme.surfaceContainer, width: 2),
+                  ),
+                  child: const Icon(Icons.camera_alt, size: 15, color: Colors.white),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
