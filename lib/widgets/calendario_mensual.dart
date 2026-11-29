@@ -24,7 +24,10 @@ class CalendarioMensual extends StatefulWidget {
   /// importa año/mes/día.
   final Set<DateTime> diasConActividad;
 
-  /// Se llama al tocar un día que tiene actividad.
+  /// Se llama al tocar cualquier día, tenga o no actividad marcada —
+  /// quien arma este widget decide qué hacer en cada caso (ver
+  /// `_CalendarioDashboard` en Home: si el día ya tiene actividad
+  /// muestra el detalle, si no y quien mira es líder, ofrece crear una).
   final ValueChanged<DateTime> onDiaSeleccionado;
 
   @override
@@ -129,9 +132,7 @@ class _CalendarioMensualState extends State<CalendarioMensual> {
 
                 return InkWell(
                   borderRadius: BorderRadius.circular(999),
-                  onTap: tieneActividad
-                      ? () => widget.onDiaSeleccionado(dia)
-                      : null,
+                  onTap: () => widget.onDiaSeleccionado(dia),
                   child: Container(
                     margin: const EdgeInsets.all(2),
                     decoration: BoxDecoration(

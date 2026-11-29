@@ -31,9 +31,11 @@ void main() {
     expect(diaTocado, diaConActividad);
   });
 
-  testWidgets('tocar un día sin actividad no hace nada', (tester) async {
+  testWidgets('tocar un día sin actividad también avisa (quien arma el '
+      'calendario decide qué hacer, ej. ofrecer crear una)', (tester) async {
     final hoy = DateTime.now();
-    var tocado = false;
+    final diaSinActividad = DateTime(hoy.year, hoy.month, hoy.day);
+    DateTime? diaTocado;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -41,7 +43,7 @@ void main() {
         home: Scaffold(
           body: CalendarioMensual(
             diasConActividad: const {},
-            onDiaSeleccionado: (_) => tocado = true,
+            onDiaSeleccionado: (dia) => diaTocado = dia,
           ),
         ),
       ),
@@ -50,7 +52,7 @@ void main() {
     await tester.tap(find.text('${hoy.day}'));
     await tester.pump();
 
-    expect(tocado, isFalse);
+    expect(diaTocado, diaSinActividad);
   });
 
   testWidgets('cambiar de mes muestra el nombre del mes siguiente',
