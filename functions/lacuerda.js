@@ -5,12 +5,17 @@
  * los campos que usa `Cancion` (`lib/models/cancion.dart`): título,
  * artista, un tono tentativo y la letra+acordes en formato ChordPro.
  *
- * El HTML de lacuerda.net no es un documento bien formado (etiquetas
- * sin comillas, sin cerrar, `<div></div>` como marcador de línea
- * vacío) así que en vez de un parser DOM completo se usan regex
- * puntuales sobre las dos zonas que importan: el bloque `#tH1`
- * (título/artista) y el bloque `#t_body > PRE` (letra y acordes, con
- * cada acorde envuelto en `<A>...</A>`).
+ * El sitio rediseñó su HTML en algún momento de 2026 y rompió por
+ * completo el parser original (que buscaba `#tH1`/`#t_body>PRE`, ver
+ * los fixtures de test); esta versión apunta a la estructura nueva.
+ * El HTML de lacuerda.net sigue sin ser un documento bien formado
+ * (etiquetas sin comillas) así que en vez de un parser DOM completo
+ * se usan regex puntuales sobre las dos zonas que importan: el bloque
+ * `<div id=r_head><h1>Título <br><a>Artista</a></h1>...` y el primer
+ * `<div class='rtBody'><pre>...</pre></div>` (algunas canciones traen
+ * varias versiones/transposiciones en la misma página; se toma la
+ * primera — el líder revisa el resultado de todos modos), con cada
+ * acorde envuelto en `<A>...</A>`.
  *
  * Formato de la letra en `#t_body`: pares de línea-de-acordes +
  * línea-de-letra, donde la columna de texto en la que aparece cada
@@ -39,20 +44,32 @@ function quitarEtiquetas(fragmento) {
   return fragmento.replace(/<[^>]+>/g, "");
 }
 
+/**
+ * El bloque `<div id=r_head>` trae título y artista juntos dentro de un
+ * mismo `<h1>`, separados por un `<br>` — ej.
+ * `<h1>Renuévame <br><a href="./">Marcos Witt</a></h1>` — a diferencia
+ * del formato viejo que los tenía en `<h1>`/`<h2>` separados.
+ */
 function extraerTituloArtista(html) {
-  const bloque = html.match(/<div id=['"]?tH1['"]?>([\s\S]*?)<\/div>/i);
+  const bloque = html.match(/<div id=['"]?r_head['"]?>([\s\S]*?)<\/div>/i);
   if (!bloque) return { titulo: "", artista: "" };
   const h1 = bloque[1].match(/<h1>([\s\S]*?)<\/h1>/i);
-  const h2 = bloque[1].match(/<h2>([\s\S]*?)<\/h2>/i);
-  const limpiar = (fragmento) => decodificarEntidades(quitarEtiquetas(fragmento)).trim();
+  if (!h1) return { titulo: "", artista: "" };
+  const [tituloCrudo, artistaCrudo] = h1[1].split(/<br\s*\/?>/i);
+  const limpiar = (fragmento) => decodificarEntidades(quitarEtiquetas(fragmento ?? "")).trim();
   return {
-    titulo: h1 ? limpiar(h1[1]) : "",
-    artista: h2 ? limpiar(h2[1]) : "",
+    titulo: limpiar(tituloCrudo),
+    artista: limpiar(artistaCrudo),
   };
 }
 
+/**
+ * Una canción puede traer varias versiones/transposiciones, cada una en
+ * su propio `<div class='rtBody'><pre>...</pre></div>` — se toma la
+ * primera que aparece en la página.
+ */
 function extraerCuerpoCrudo(html) {
-  const bloque = html.match(/<div id=['"]?t_body['"]?><PRE>([\s\S]*?)<\/PRE><\/div>/i);
+  const bloque = html.match(/class=['"]?rtBody['"]?>\s*<pre>([\s\S]*?)<\/pre>/i);
   return bloque ? bloque[1] : null;
 }
 
@@ -217,7 +234,7 @@ function convertirCuerpoAChordPro(cuerpoCrudo) {
  *   `index.js`).
  */
 function parseLacuerdaHtml(html) {
-  if (typeof html !== "string" || !/id=['"]?t_body['"]?/i.test(html)) {
+  if (typeof html !== "string" || !/class=['"]?rtBody['"]?/i.test(html)) {
     throw new Error("Esa página no tiene el formato de una canción de lacuerda.net.");
   }
   const { titulo, artista } = extraerTituloArtista(html);

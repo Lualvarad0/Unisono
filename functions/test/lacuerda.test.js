@@ -42,7 +42,7 @@ test("una línea de acordes sin letra abajo (ej. INTRO) se guarda como comentari
   assert.match(contenidoChordPro, /\{comment: INTRO\s*\(\s*Sol\s+Do\s*\)\s*2X\}/);
 });
 
-test("una página sin bloque #t_body lanza un error legible", () => {
+test("una página sin el bloque rtBody lanza un error legible", () => {
   assert.throws(
     () => parseLacuerdaHtml(leerFixture("pagina_sin_cuerpo.shtml")),
     /no tiene el formato de una canción de lacuerda\.net/,

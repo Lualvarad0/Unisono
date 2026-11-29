@@ -62,7 +62,7 @@ class HomeScreen extends StatelessWidget {
                 : context.read<MiembroRepository>().buscarPorUid(uid),
             builder: (context, snapshot) {
               final miembro = snapshot.data;
-              final nombre = miembro?.nombre ?? '';
+              final nombre = miembro?.nombreCompleto ?? '';
               final iniciales =
                   nombre.trim().isEmpty ? '?' : nombre.trim()[0].toUpperCase();
               final foto = miembro?.fotoUrl;
@@ -88,19 +88,19 @@ class HomeScreen extends StatelessWidget {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            // El nombre pide una cursiva más elegante que
-                            // Dancing Script (que no convenció acá) — Great
-                            // Vibes es caligráfica, de trazo fino, sin
-                            // variantes de peso propias (una sola, por eso
-                            // no lleva `fontWeight`); más grande que el
-                            // tamaño de letra de molde que reemplaza para
-                            // compensar que un script fino se lee más
-                            // chico a igual tamaño de fuente.
+                            // Probamos Dancing Script y después Great
+                            // Vibes acá, pero ninguna cursiva convenció —
+                            // vuelve a letra de molde, en negrita y con
+                            // el acento (mismo tratamiento que los
+                            // encabezados de sección) para que siga
+                            // resaltando frente al saludo en cursiva de
+                            // arriba, sin competir con él en estilo.
                             Text(
                               nombre,
-                              style: GoogleFonts.greatVibes(
-                                textStyle: tema.textTheme.headlineMedium,
-                                fontSize: 44,
+                              style: GoogleFonts.poppins(
+                                textStyle: tema.textTheme.headlineSmall,
+                                color: AppTheme.acento,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ],
