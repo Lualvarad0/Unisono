@@ -193,131 +193,115 @@ class _ContenidoState extends State<_Contenido> {
           const SizedBox(height: 24),
           const EncabezadoSeccion('DATOS PERSONALES'),
           const SizedBox(height: 10),
-          Card(
-            margin: EdgeInsets.zero,
-            child: Column(
-              children: ListTile.divideTiles(
-                context: context,
-                tiles: [
-                  if (miembro.edad != null)
-                    ListTile(
-                      leading: const _IconoOpcion(Icons.cake_outlined),
-                      title: const Text('Edad'),
-                      trailing: Text('${miembro.edad} años'),
-                    ),
-                  if (miembro.telefono?.isNotEmpty ?? false)
-                    ListTile(
-                      leading: const _IconoOpcion(Icons.call_outlined),
-                      title: const Text('Teléfono'),
-                      trailing: Text(miembro.telefono!),
-                    ),
-                  if (miembro.instrumento?.isNotEmpty ?? false)
-                    ListTile(
-                      leading: const _IconoOpcion(Icons.music_note_outlined),
-                      title: const Text('Instrumento'),
-                      trailing: Text(miembro.instrumento!),
-                    ),
-                  if (miembro.nivelInstrumento != null)
-                    ListTile(
-                      leading: const _IconoOpcion(Icons.trending_up),
-                      title: const Text('Nivel'),
-                      trailing: Text(miembro.nivelInstrumento!.nombreVisible),
-                    ),
-                ],
-              ).toList(),
-            ),
-          ),
+          _listaOpciones([
+            if (miembro.edad != null)
+              ListTile(
+                leading: const _IconoOpcion(Icons.cake_outlined),
+                title: const Text('Edad'),
+                trailing: Text('${miembro.edad} años'),
+              ),
+            if (miembro.telefono?.isNotEmpty ?? false)
+              ListTile(
+                leading: const _IconoOpcion(Icons.call_outlined),
+                title: const Text('Teléfono'),
+                trailing: Text(miembro.telefono!),
+              ),
+            if (miembro.instrumento?.isNotEmpty ?? false)
+              ListTile(
+                leading: const _IconoOpcion(Icons.music_note_outlined),
+                title: const Text('Instrumento'),
+                trailing: Text(miembro.instrumento!),
+              ),
+            if (miembro.nivelInstrumento != null)
+              ListTile(
+                leading: const _IconoOpcion(Icons.trending_up),
+                title: const Text('Nivel'),
+                trailing: Text(miembro.nivelInstrumento!.nombreVisible),
+              ),
+          ]),
         ],
         const SizedBox(height: 24),
         const EncabezadoSeccion('CUENTA'),
         const SizedBox(height: 10),
-        // Lista de opciones agrupada — mismo patrón visual que una
-        // pantalla de Ajustes nativa: filas con ícono + título + flecha,
-        // separadas por líneas finas, en vez de botones sueltos con
-        // borde propio cada uno. "Acerca de" queda al final a propósito
-        // — es la última decisión que alguien busca en unos Ajustes,
-        // justo antes de Cerrar sesión (que queda fuera de esta tarjeta,
+        // Cada opción en su propia tarjeta chica, no todas en una sola
+        // Card separada por líneas divisorias — sin rayas cruzando toda
+        // la fila, el agrupamiento visual lo da el espaciado parejo
+        // entre tarjetas, igual que arriba. "Acerca de" queda al final a
+        // propósito — es la última decisión que alguien busca en unos
+        // Ajustes, justo antes de "Cerrar sesión" (fuera de esta lista,
         // por ser una acción distinta a las demás, no una navegación).
-        Card(
-          margin: EdgeInsets.zero,
-          child: Column(
-            children: ListTile.divideTiles(
-              context: context,
-              tiles: [
-                if (miembro != null)
-                  ListTile(
-                    leading: const _IconoOpcion(Icons.manage_accounts_outlined),
-                    title: const Text('Editar mi perfil'),
-                    subtitle: const Text('Nombre, instrumento'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => EditarPerfilScreen(miembro: miembro),
-                      ),
-                    ),
-                  ),
-                ListTile(
-                  leading: const _IconoOpcion(Icons.groups_outlined),
-                  title: const Text('Mi equipo'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const EquipoScreen()),
-                  ),
+        _listaOpciones([
+          if (miembro != null)
+            ListTile(
+              leading: const _IconoOpcion(Icons.manage_accounts_outlined),
+              title: const Text('Editar mi perfil'),
+              subtitle: const Text('Nombre, instrumento'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => EditarPerfilScreen(miembro: miembro),
                 ),
-                ListTile(
-                  leading: const _IconoOpcion(Icons.sticky_note_2_outlined),
-                  title: const Text('Mis notas'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const MisNotasScreen()),
-                  ),
-                ),
-                ListTile(
-                  leading: const _IconoOpcion(Icons.dark_mode_outlined),
-                  title: const Text('Apariencia'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        switch (preferencias.temaModo) {
-                          ThemeMode.system => 'Sistema',
-                          ThemeMode.light => 'Claro',
-                          ThemeMode.dark => 'Oscuro',
-                        },
-                        style: tema.textTheme.bodyMedium
-                            ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right),
-                    ],
-                  ),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const AparienciaScreen()),
-                  ),
-                ),
-                ListTile(
-                  leading: const _IconoOpcion(Icons.info_outline),
-                  title: const Text('Acerca de Unísono'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'v1',
-                        style: tema.textTheme.bodyMedium
-                            ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right),
-                    ],
-                  ),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const AcercaDeScreen()),
-                  ),
-                ),
-              ],
-            ).toList(),
+              ),
+            ),
+          ListTile(
+            leading: const _IconoOpcion(Icons.groups_outlined),
+            title: const Text('Mi equipo'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const EquipoScreen()),
+            ),
           ),
-        ),
+          ListTile(
+            leading: const _IconoOpcion(Icons.sticky_note_2_outlined),
+            title: const Text('Mis notas'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const MisNotasScreen()),
+            ),
+          ),
+          ListTile(
+            leading: const _IconoOpcion(Icons.dark_mode_outlined),
+            title: const Text('Apariencia'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  switch (preferencias.temaModo) {
+                    ThemeMode.system => 'Sistema',
+                    ThemeMode.light => 'Claro',
+                    ThemeMode.dark => 'Oscuro',
+                  },
+                  style: tema.textTheme.bodyMedium
+                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AparienciaScreen()),
+            ),
+          ),
+          ListTile(
+            leading: const _IconoOpcion(Icons.info_outline),
+            title: const Text('Acerca de Unísono'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'v1',
+                  style: tema.textTheme.bodyMedium
+                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AcercaDeScreen()),
+            ),
+          ),
+        ]),
         const SizedBox(height: 28),
         // Fuera de toda tarjeta a propósito: es una acción destructiva,
         // no una fila de navegación más — ponerla en una Card con la
@@ -336,6 +320,21 @@ class _ContenidoState extends State<_Contenido> {
       ],
     );
   }
+}
+
+/// Cada fila en su propia Card chica, separadas por aire en vez de por
+/// líneas divisorias — reemplaza al `ListTile.divideTiles` de antes
+/// (una sola Card larga con rayas cruzando de punta a punta entre cada
+/// fila), que se sentía recargado.
+Widget _listaOpciones(List<Widget> filas) {
+  return Column(
+    children: [
+      for (var i = 0; i < filas.length; i++) ...[
+        if (i != 0) const SizedBox(height: 8),
+        Card(margin: EdgeInsets.zero, child: filas[i]),
+      ],
+    ],
+  );
 }
 
 /// Distintivo chico con ícono — rol e instrumento debajo del nombre, a

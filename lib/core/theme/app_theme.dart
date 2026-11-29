@@ -171,6 +171,31 @@ class AppTheme {
           borderRadius: BorderRadius.circular(radio + 4),
         ),
       ),
+      // Sin esto, Material 3 usa `secondaryContainer` (el gris neutro de
+      // `secondary`, arriba) para la pastilla de selección — se ve como
+      // un bulto gris/negro en vez de leerse como parte del acento de la
+      // app. Acá la pestaña activa, su ícono y su etiqueta pasan al
+      // acento; las inactivas quedan en una versión atenuada del mismo
+      // azul en vez del gris neutro por defecto, para que toda la barra
+      // se lea como "azul" y no "gris con un detalle azul".
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: colorScheme.surfaceContainer,
+        indicatorColor: acento.withValues(alpha: 0.16),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final seleccionado = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: seleccionado ? acento : acento.withValues(alpha: 0.6),
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final seleccionado = states.contains(WidgetState.selected);
+          return GoogleFonts.inter(
+            fontSize: 12,
+            fontWeight: seleccionado ? FontWeight.w700 : FontWeight.w500,
+            color: seleccionado ? acento : acento.withValues(alpha: 0.6),
+          );
+        }),
+      ),
     );
   }
 }
