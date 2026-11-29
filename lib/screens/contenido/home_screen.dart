@@ -76,11 +76,10 @@ class HomeScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Cursiva elegante (Dancing Script) solo acá —
+                            // Cursiva (Dancing Script) solo en el saludo —
                             // contraste a propósito con el Inter/Poppins
-                            // del resto de la app, para que el saludo se
-                            // lea como un gesto personal, no como un
-                            // encabezado más.
+                            // del resto de la app, para que se lea como un
+                            // gesto personal, no como un encabezado más.
                             Text(
                               _saludo(),
                               style: GoogleFonts.dancingScript(
@@ -89,12 +88,19 @@ class HomeScreen extends StatelessWidget {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
+                            // El nombre pide una cursiva más elegante que
+                            // Dancing Script (que no convenció acá) — Great
+                            // Vibes es caligráfica, de trazo fino, sin
+                            // variantes de peso propias (una sola, por eso
+                            // no lleva `fontWeight`); más grande que el
+                            // tamaño de letra de molde que reemplaza para
+                            // compensar que un script fino se lee más
+                            // chico a igual tamaño de fuente.
                             Text(
                               nombre,
-                              style: GoogleFonts.dancingScript(
+                              style: GoogleFonts.greatVibes(
                                 textStyle: tema.textTheme.headlineMedium,
-                                fontSize: 34,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 44,
                               ),
                             ),
                           ],
