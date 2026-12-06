@@ -17,7 +17,7 @@ const TARJETAS: TarjetaChecklist[] = [
     numero: "01",
     titulo: "Tu repertorio",
     Icono: Music,
-    items: ["Letra y acordes con transporte de tono instantáneo", "Disponible sin internet"],
+    items: ["Letra y acordes con transporte de tono instantáneo", "Lo ya descargado se lee sin internet"],
   },
   {
     numero: "02",
