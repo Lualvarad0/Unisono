@@ -8,8 +8,9 @@ const EASE_CINE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 const NAV_ITEMS = [
   { label: "Funciones", href: "#funciones" },
-  { label: "Cómo sincroniza", href: "#como-funciona" },
-  { label: "Instalar", href: "#instalar" },
+  { label: "En el celular", href: "#pantallas" },
+  { label: "Gratis", href: "#gratis" },
+  { label: "Preguntas", href: "#preguntas" },
   { label: "Reportar falla", href: "#reportar" },
 ];
 
@@ -79,8 +80,8 @@ export function Hero() {
               transition={{ duration: 0.6, delay: 0.5, ease: EASE_CINE }}
               className="text-texto-tenue text-xs sm:text-sm md:text-base leading-snug"
             >
-              La app para equipos de alabanza: letra, acordes y tonalidades
-              sincronizados, incluso sin internet.
+              La app para equipos de alabanza: letra, acordes, tonalidades y
+              setlists sincronizados entre todos. Gratis y de código abierto.
             </motion.p>
             <motion.a
               initial={{ y: 20, opacity: 0 }}

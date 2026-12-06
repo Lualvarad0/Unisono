@@ -4,7 +4,7 @@ import { WordsPullUpMultiStyle } from "../components/WordsPullUpMultiStyle";
 import { ScrollRevealText } from "../components/ScrollRevealText";
 
 const PARRAFO =
-  "Cada equipo tiene su propio espacio, aislado del resto. El repertorio se descarga antes del servicio y queda disponible sin conexión, y el modo en vivo mantiene a todos viendo la misma sección mientras el líder avanza.";
+  "Cada equipo tiene su propio espacio, aislado del resto. Las canciones que ya abriste quedan guardadas en tu celular para leerlas sin conexión, y con internet el modo en vivo mantiene a todos viendo la misma sección mientras el líder avanza.";
 
 export function About() {
   const refParrafo = useRef(null);
