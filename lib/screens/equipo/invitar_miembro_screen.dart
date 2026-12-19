@@ -1,3 +1,4 @@
+import 'package:app_alabanzas/widgets/toast_unisono.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -36,8 +37,7 @@ class _InvitarMiembroScreenState extends State<InvitarMiembroScreen> {
 
   String _mensajeErrorCorreo(FirebaseFunctionsException e) => switch (e.code) {
         'invalid-argument' => e.message ?? 'Ese correo no parece válido.',
-        'resource-exhausted' =>
-          'Demasiados intentos — esperá un momento y probá de nuevo.',
+        'resource-exhausted' => 'Demasiados intentos — espera un momento y prueba de nuevo.',
         _ => 'No se pudo mandar el correo, pero ya está en el equipo.',
       };
 
@@ -53,7 +53,7 @@ class _InvitarMiembroScreenState extends State<InvitarMiembroScreen> {
     final codigo = context.read<Equipo>().codigo;
     final rolTexto = _roles.map((r) => r.nombreVisible.toLowerCase()).join(' y ');
     final mensaje = 'Te sumamos a Unísono como $rolTexto. '
-        'Descargá la app, tocá "Unirme con un código", usá $codigo y elegí '
+        'Descarga la app, toca "Unirme con un código", usa $codigo y elige '
         'tu nombre de la lista.';
 
     final email = _emailController.text.trim();
@@ -71,20 +71,15 @@ class _InvitarMiembroScreenState extends State<InvitarMiembroScreen> {
     }
     if (!mounted) return;
     Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          errorCorreo ??
-              (email.isEmpty
-                  ? '$nombre ya está en el equipo'
-                  : '$nombre ya está en el equipo — le mandamos un correo'),
-        ),
-        action: SnackBarAction(
-          label: 'Copiar mensaje',
-          onPressed: () => Clipboard.setData(ClipboardData(text: mensaje)),
-        ),
-      ),
-    );
+    mostrarToast(
+        context,
+        errorCorreo ??
+            (email.isEmpty
+                ? '$nombre ya está en el equipo'
+                : '$nombre ya está en el equipo — le mandamos un correo'),
+        tipo: errorCorreo == null ? TipoToast.exito : TipoToast.error,
+        textoAccion: 'Copiar mensaje',
+        onAccion: () => Clipboard.setData(ClipboardData(text: mensaje)));
   }
 
   @override
@@ -139,8 +134,8 @@ class _InvitarMiembroScreenState extends State<InvitarMiembroScreen> {
           const EncabezadoSeccion('CORREO (OPCIONAL)'),
           const SizedBox(height: 4),
           Text(
-            'Si lo completás, además le mandamos el código por correo — '
-            'si no, siempre podés compartirlo a mano con "Copiar mensaje".',
+            'Si lo completas, además le mandamos el código por correo — '
+            'si no, siempre puedes compartirlo a mano con "Copiar mensaje".',
             style: Theme.of(context)
                 .textTheme
                 .bodySmall

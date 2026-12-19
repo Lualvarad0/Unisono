@@ -158,7 +158,7 @@ class _ArranqueFallido extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Revisá tu conexión a internet e intentá de nuevo. Una '
+                    'Revisa tu conexión a internet e intenta de nuevo. Una '
                     'vez que entres, el repertorio queda guardado y '
                     'funciona sin conexión.',
                     textAlign: TextAlign.center,

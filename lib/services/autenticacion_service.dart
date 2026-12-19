@@ -93,7 +93,7 @@ class AutenticacionService {
       throw AutenticacionExcepcion(switch (e.code) {
         'invalid-argument' => e.message ?? 'Ese correo no parece válido.',
         'resource-exhausted' =>
-          'Demasiados intentos — esperá un momento y probá de nuevo.',
+          'Demasiados intentos — espera un momento y prueba de nuevo.',
         'unavailable' =>
           'Sin conexión — para pedir el correo de recuperación hace falta internet.',
         _ => 'Algo no funcionó. Prueba de nuevo en un momento.',
@@ -131,7 +131,7 @@ class AutenticacionService {
       throw AutenticacionExcepcion(_mensaje(e.code));
     } catch (_) {
       throw const AutenticacionExcepcion(
-        'No se pudo iniciar sesión con Google. Probá de nuevo.',
+        'No se pudo iniciar sesión con Google. Prueba de nuevo.',
       );
     }
   }

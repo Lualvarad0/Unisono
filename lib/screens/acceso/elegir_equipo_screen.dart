@@ -1,3 +1,5 @@
+import 'package:app_alabanzas/widgets/toast_unisono.dart';
+import 'package:app_alabanzas/widgets/error_campo.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -77,12 +79,11 @@ class _Eleccion extends StatelessWidget {
         Text('¿Cómo arrancamos?', style: tema.textTheme.headlineSmall),
         const SizedBox(height: 8),
         Text(
-          'Si sos el primero de tu equipo en usar la app, armá un equipo '
+          'Si eres el primero de tu equipo en usar la app, arma un equipo '
           'nuevo. Si tus compañeros ya la están usando, pedíles el código '
-          'y unite al de ellos.',
+          'y únete al de ellos.',
           textAlign: TextAlign.center,
-          style: tema.textTheme.bodyMedium
-              ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+          style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 28),
         SizedBox(
@@ -115,8 +116,8 @@ class _FormularioCrear extends StatefulWidget {
 }
 
 class _FormularioCrearState extends State<_FormularioCrear> {
-  final _nombreEquipoController = TextEditingController();
-  final _tuNombreController = TextEditingController();
+  final _nombreEquipoController = ControlCampo();
+  final _tuNombreController = ControlCampo();
   bool _creando = false;
 
   @override
@@ -130,9 +131,13 @@ class _FormularioCrearState extends State<_FormularioCrear> {
     final nombreEquipo = _nombreEquipoController.text.trim();
     final tuNombre = _tuNombreController.text.trim();
     if (nombreEquipo.isEmpty || tuNombre.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Completá el nombre del equipo y el tuyo.')),
-      );
+      if (nombreEquipo.isEmpty) {
+        _nombreEquipoController.marcar(
+            'Completa el nombre del equipo y el tuyo', () => setState(() {}));
+      } else {
+        _tuNombreController.marcar(
+            'Completa el nombre del equipo y el tuyo', () => setState(() {}));
+      }
       return;
     }
     setState(() => _creando = true);
@@ -157,9 +162,12 @@ class _FormularioCrearState extends State<_FormularioCrear> {
       if (!mounted) return;
       setState(() => _creando = false);
       final mensaje = e.code == 'resource-exhausted'
-          ? 'Demasiados intentos — esperá un momento y probá de nuevo.'
-          : 'No se pudo crear el equipo — revisá tu conexión y probá de nuevo.';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+          ? 'Demasiados intentos — espera un momento y prueba de nuevo.'
+          : 'No se pudo crear el equipo — revisa tu conexión y prueba de nuevo.';
+      mostrarToast(context, mensaje, tipo: TipoToast.error, textoAccion: 'Reintentar',
+          onAccion: () {
+        if (mounted) _crear();
+      });
       return;
     }
     if (!mounted) return;
@@ -178,24 +186,25 @@ class _FormularioCrearState extends State<_FormularioCrear> {
           Text('Crear equipo', style: tema.textTheme.headlineSmall),
           const SizedBox(height: 8),
           Text(
-            'Vas a quedar como líder — después podés invitar al resto '
+            'Vas a quedar como líder — después puedes invitar al resto '
             'compartiéndoles el código que se genera acá.',
-            style: tema.textTheme.bodyMedium
-                ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+            style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 24),
           TextField(
+            focusNode: _nombreEquipoController.foco,
             controller: _nombreEquipoController,
             autofocus: true,
-            decoration: const InputDecoration(
+            decoration: _nombreEquipoController.decorar(const InputDecoration(
               labelText: 'Nombre del equipo',
               hintText: 'Ej. Alabanza Iglesia Central',
-            ),
+            )),
           ),
           const SizedBox(height: 16),
           TextField(
+            focusNode: _tuNombreController.foco,
             controller: _tuNombreController,
-            decoration: const InputDecoration(labelText: 'Tu nombre'),
+            decoration: _tuNombreController.decorar(const InputDecoration(labelText: 'Tu nombre')),
           ),
           const SizedBox(height: 24),
           SizedBox(
@@ -227,8 +236,8 @@ class _FormularioUnirse extends StatefulWidget {
 }
 
 class _FormularioUnirseState extends State<_FormularioUnirse> {
-  final _codigoController = TextEditingController();
-  final _tuNombreController = TextEditingController();
+  final _codigoController = ControlCampo();
+  final _tuNombreController = ControlCampo();
   bool _verificando = false;
   bool _confirmando = false;
   bool _soyNuevo = false;
@@ -244,7 +253,10 @@ class _FormularioUnirseState extends State<_FormularioUnirse> {
 
   Future<void> _verificarCodigo() async {
     final codigo = _codigoController.text.trim();
-    if (codigo.isEmpty) return;
+    if (codigo.isEmpty) {
+      _codigoController.marcar('Falta el código del equipo', () => setState(() {}));
+      return;
+    }
     setState(() => _verificando = true);
     Equipo? equipo;
     try {
@@ -253,17 +265,18 @@ class _FormularioUnirseState extends State<_FormularioUnirse> {
       if (!mounted) return;
       setState(() => _verificando = false);
       final mensaje = e.code == 'resource-exhausted'
-          ? 'Demasiados intentos — esperá un momento y probá de nuevo.'
-          : 'No se pudo verificar el código — revisá tu conexión y probá de nuevo.';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+          ? 'Demasiados intentos — espera un momento y prueba de nuevo.'
+          : 'No se pudo verificar el código — revisa tu conexión y prueba de nuevo.';
+      mostrarToast(context, mensaje, tipo: TipoToast.error, textoAccion: 'Reintentar',
+          onAccion: () {
+        if (mounted) _verificarCodigo();
+      });
       return;
     }
     if (!mounted) return;
     if (equipo == null) {
       setState(() => _verificando = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ese código no corresponde a ningún equipo.')),
-      );
+      _codigoController.marcar('Ese código no corresponde a ningún equipo', () => setState(() {}));
       return;
     }
     final sinReclamar = await MiembroRepository(equipoId: equipo.id).fetchSinReclamar();
@@ -293,9 +306,7 @@ class _FormularioUnirseState extends State<_FormularioUnirse> {
   Future<void> _confirmarNuevo() async {
     final nombre = _tuNombreController.text.trim();
     if (nombre.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Falta tu nombre.')),
-      );
+      _tuNombreController.marcar('Falta tu nombre', () => setState(() {}));
       return;
     }
     setState(() => _confirmando = true);
@@ -330,18 +341,18 @@ class _FormularioUnirseState extends State<_FormularioUnirse> {
             Text(
               'Pedile a alguien del equipo el código de 6 caracteres — lo '
               'encuentra en "Mi equipo".',
-              style: tema.textTheme.bodyMedium
-                  ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+              style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
             TextField(
+              focusNode: _codigoController.foco,
               controller: _codigoController,
               autofocus: true,
               textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
+              decoration: _codigoController.decorar(const InputDecoration(
                 labelText: 'Código del equipo',
                 hintText: 'Ej. TR8K2P',
-              ),
+              )),
               onSubmitted: (_) => _verificarCodigo(),
             ),
             const SizedBox(height: 24),
@@ -371,7 +382,7 @@ class _FormularioUnirseState extends State<_FormularioUnirse> {
           Text(equipo.nombre, style: tema.textTheme.headlineSmall),
           const SizedBox(height: 20),
           if (!_soyNuevo) ...[
-            Text('Elegí tu nombre en la lista.', style: tema.textTheme.bodyLarge),
+            Text('Elige tu nombre en la lista.', style: tema.textTheme.bodyLarge),
             const SizedBox(height: 12),
             for (final miembro in _sinReclamar)
               Card(
@@ -389,12 +400,14 @@ class _FormularioUnirseState extends State<_FormularioUnirse> {
               child: const Text('No me encuentro en la lista'),
             ),
           ] else ...[
-            Text('¿Cómo te llamás?', style: tema.textTheme.bodyLarge),
+            Text('¿Cómo te llamas?', style: tema.textTheme.bodyLarge),
             const SizedBox(height: 12),
             TextField(
+              focusNode: _tuNombreController.foco,
               controller: _tuNombreController,
               autofocus: true,
-              decoration: const InputDecoration(labelText: 'Tu nombre'),
+              decoration:
+                  _tuNombreController.decorar(const InputDecoration(labelText: 'Tu nombre')),
             ),
             const SizedBox(height: 16),
             SizedBox(

@@ -103,7 +103,7 @@ class _EditorChordProScreenState extends State<EditorChordProScreen> {
             child: secciones.isEmpty
                 ? Center(
                     child: Text(
-                      'Escribí algo para ver la vista previa.',
+                      'Escribe algo para ver la vista previa.',
                       style: tema.textTheme.bodySmall,
                     ),
                   )

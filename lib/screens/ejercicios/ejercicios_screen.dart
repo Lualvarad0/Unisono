@@ -65,7 +65,7 @@ class _EjerciciosScreenState extends State<EjerciciosScreen> {
                         child: Text(
                           esLider
                               ? 'Todavía no dejaste ningún ejercicio. '
-                                  'Tocá "+ Ejercicio" para agregar uno.'
+                                  'Toca "+ Ejercicio" para agregar uno.'
                               : 'Todavía no hay ejercicios para practicar.',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(

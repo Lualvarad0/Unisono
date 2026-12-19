@@ -1,3 +1,4 @@
+import 'package:app_alabanzas/widgets/error_campo.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -25,7 +26,7 @@ class AgregarNotaScreen extends StatefulWidget {
 }
 
 class _AgregarNotaScreenState extends State<AgregarNotaScreen> {
-  final _textoController = TextEditingController();
+  final _textoController = ControlCampo();
   bool _compartida = false;
   bool _guardando = false;
 
@@ -38,9 +39,7 @@ class _AgregarNotaScreenState extends State<AgregarNotaScreen> {
   Future<void> _guardar() async {
     final texto = _textoController.text.trim();
     if (texto.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Escribí algo antes de guardar.')),
-      );
+      _textoController.marcar('Escribe algo antes de guardar', () => setState(() {}));
       return;
     }
     setState(() => _guardando = true);
@@ -63,8 +62,7 @@ class _AgregarNotaScreenState extends State<AgregarNotaScreen> {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final contexto = [
-      if (widget.cancionTitulo != null && widget.cancionTitulo!.isNotEmpty)
-        widget.cancionTitulo!,
+      if (widget.cancionTitulo != null && widget.cancionTitulo!.isNotEmpty) widget.cancionTitulo!,
       if (widget.seccionEtiqueta != null) widget.seccionEtiqueta!,
     ].join(' · ');
 
@@ -78,18 +76,19 @@ class _AgregarNotaScreenState extends State<AgregarNotaScreen> {
             if (contexto.isNotEmpty) ...[
               Text(
                 contexto,
-                style: tema.textTheme.labelLarge
-                    ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                style:
+                    tema.textTheme.labelLarge?.copyWith(color: tema.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 16),
             ],
             TextField(
+              focusNode: _textoController.foco,
               controller: _textoController,
               maxLines: 4,
               autofocus: true,
-              decoration: const InputDecoration(
+              decoration: _textoController.decorar(const InputDecoration(
                 hintText: 'Ej. Entrar suave. Segunda vuelta con guitarra eléctrica.',
-              ),
+              )),
             ),
             const SizedBox(height: 12),
             SwitchListTile(
@@ -98,7 +97,7 @@ class _AgregarNotaScreenState extends State<AgregarNotaScreen> {
               subtitle: Text(
                 _compartida
                     ? 'Todo el equipo la va a ver.'
-                    : 'Solo vos la vas a ver. No modifica la letra original.',
+                    : 'Solo tú la vas a ver. No modifica la letra original.',
               ),
               value: _compartida,
               onChanged: (valor) => setState(() => _compartida = valor),

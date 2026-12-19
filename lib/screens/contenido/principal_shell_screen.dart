@@ -1,3 +1,5 @@
+import 'package:app_alabanzas/services/conectividad_service.dart';
+import 'package:app_alabanzas/widgets/banner_unisono.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -31,6 +33,7 @@ class PrincipalShellScreen extends StatefulWidget {
 
 class _PrincipalShellScreenState extends State<PrincipalShellScreen> {
   int _indice = 0;
+  late final _enLinea = context.read<ConectividadService>().watchEnLinea();
 
   @override
   void initState() {
@@ -78,6 +81,19 @@ class _PrincipalShellScreenState extends State<PrincipalShellScreen> {
       body: Column(
         children: [
           const BannerActualizacion(),
+          if (_indice != 0)
+            StreamBuilder<bool>(
+                stream: _enLinea,
+                builder: (context, estado) => estado.data == false
+                    ? const SafeArea(
+                        bottom: false,
+                        child: BannerUnisono(
+                            tono: TonoBanner.neutro,
+                            icono: Icons.cloud_off,
+                            titulo: 'Sin conexión',
+                            mensaje:
+                                'Tu repertorio está disponible offline. Los cambios se guardan cuando vuelva internet.'))
+                    : const SizedBox.shrink()),
           Expanded(child: SafeArea(child: pantallas[_indice])),
         ],
       ),

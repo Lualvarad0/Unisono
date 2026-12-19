@@ -1,3 +1,4 @@
+import 'package:app_alabanzas/widgets/toast_unisono.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -147,12 +148,10 @@ class _RepertorioScreenState extends State<RepertorioScreen> {
                 stream: context.read<Repositorio<Artista>>().watchAll(),
                 builder: (context, snapshotArtistas) {
                   final artistasPorId = {
-                    for (final a in snapshotArtistas.data ?? const <Artista>[])
-                      a.id: a.nombre,
+                    for (final a in snapshotArtistas.data ?? const <Artista>[]) a.id: a.nombre,
                   };
-                  String nombreArtista(Cancion c) => c.artistaId == null
-                      ? 'Varios'
-                      : (artistasPorId[c.artistaId] ?? 'Varios');
+                  String nombreArtista(Cancion c) =>
+                      c.artistaId == null ? 'Varios' : (artistasPorId[c.artistaId] ?? 'Varios');
 
                   return Column(
                     children: [
@@ -160,11 +159,9 @@ class _RepertorioScreenState extends State<RepertorioScreen> {
                         padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
                         child: TextField(
                           controller: _busquedaController,
-                          onChanged: (valor) =>
-                              setState(() => _busqueda = valor.trim()),
+                          onChanged: (valor) => setState(() => _busqueda = valor.trim()),
                           decoration: const InputDecoration(
-                            hintText:
-                                'Buscar por título, artista o etiqueta...',
+                            hintText: 'Buscar por título, artista o etiqueta...',
                             prefixIcon: Icon(Icons.search),
                           ),
                         ),
@@ -187,8 +184,7 @@ class _RepertorioScreenState extends State<RepertorioScreen> {
                         ),
                       Expanded(
                         child: StreamBuilder<List<Cancion>>(
-                          stream:
-                              context.read<Repositorio<Cancion>>().watchAll(),
+                          stream: context.read<Repositorio<Cancion>>().watchAll(),
                           builder: (context, snapshotCanciones) {
                             if (!snapshotCanciones.hasData) {
                               return const EsperaConAviso();
@@ -220,37 +216,29 @@ class _RepertorioScreenState extends State<RepertorioScreen> {
                                 if (c.titulo.toLowerCase().contains(termino)) {
                                   return true;
                                 }
-                                if (nombreArtista(c)
-                                    .toLowerCase()
-                                    .contains(termino)) {
+                                if (nombreArtista(c).toLowerCase().contains(termino)) {
                                   return true;
                                 }
-                                return c.etiquetas.any(
-                                    (e) => e.toLowerCase().contains(termino));
+                                return c.etiquetas.any((e) => e.toLowerCase().contains(termino));
                               }).toList();
                             }
                             if (_soloFavoritas) {
-                              canciones = canciones
-                                  .where((c) => favoritoIds.contains(c.id))
-                                  .toList();
+                              canciones =
+                                  canciones.where((c) => favoritoIds.contains(c.id)).toList();
                             } else if (_soloSinGenero) {
-                              canciones = canciones
-                                  .where((c) => c.ritmoId == null)
-                                  .toList();
+                              canciones = canciones.where((c) => c.ritmoId == null).toList();
                             } else if (_generoFiltro != null) {
-                              canciones = canciones
-                                  .where((c) => c.ritmoId == _generoFiltro)
-                                  .toList();
+                              canciones =
+                                  canciones.where((c) => c.ritmoId == _generoFiltro).toList();
                             }
                             if (canciones.isEmpty) {
                               return Center(
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 32),
+                                  padding: const EdgeInsets.symmetric(horizontal: 32),
                                   child: Text(
                                     _soloFavoritas
                                         ? 'Todavía no marcaste ninguna '
-                                            'alabanza como favorita. Tocá la '
+                                            'alabanza como favorita. Toca la '
                                             'estrella en una canción para '
                                             'agregarla acá.'
                                         : 'Ninguna alabanza coincide con el '
@@ -264,9 +252,7 @@ class _RepertorioScreenState extends State<RepertorioScreen> {
 
                             final porArtista = <String, List<Cancion>>{};
                             for (final cancion in canciones) {
-                              porArtista
-                                  .putIfAbsent(nombreArtista(cancion), () => [])
-                                  .add(cancion);
+                              porArtista.putIfAbsent(nombreArtista(cancion), () => []).add(cancion);
                             }
                             // Con un solo grupo (todo "Varios", o un solo
                             // artista) la agrupación no suma nada — queda
@@ -275,54 +261,44 @@ class _RepertorioScreenState extends State<RepertorioScreen> {
                               final ordenadas = [...canciones]
                                 ..sort((a, b) => a.titulo.compareTo(b.titulo));
                               return ListView.builder(
-                                padding:
-                                    const EdgeInsets.fromLTRB(12, 0, 12, 20),
+                                padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
                                 itemCount: ordenadas.length,
-                                itemBuilder: (context, index) =>
-                                    _TarjetaCancion(
+                                itemBuilder: (context, index) => _TarjetaCancion(
                                   cancion: ordenadas[index],
                                   artista: nombreArtista(ordenadas[index]),
-                                  genero:
-                                      generosPorId[ordenadas[index].ritmoId],
-                                  esFavorita:
-                                      favoritoIds.contains(ordenadas[index].id),
-                                  onToggleFavorita: () =>
-                                      alternarFavorita(ordenadas[index]),
+                                  genero: generosPorId[ordenadas[index].ritmoId],
+                                  esFavorita: favoritoIds.contains(ordenadas[index].id),
+                                  onToggleFavorita: () => alternarFavorita(ordenadas[index]),
                                 ),
                               );
                             }
 
-                            final artistasOrdenados = porArtista.keys.toList()
-                              ..sort();
+                            final artistasOrdenados = porArtista.keys.toList()..sort();
 
                             return ListView(
                               padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
                               children: [
                                 for (final artista in artistasOrdenados) ...[
                                   Padding(
-                                    padding:
-                                        const EdgeInsets.fromLTRB(8, 16, 8, 4),
+                                    padding: const EdgeInsets.fromLTRB(8, 16, 8, 4),
                                     child: Text(
                                       artista.toUpperCase(),
-                                      style:
-                                          tema.textTheme.labelLarge?.copyWith(
+                                      style: tema.textTheme.labelLarge?.copyWith(
                                         color: tema.colorScheme.primary,
                                         fontWeight: FontWeight.w600,
                                         letterSpacing: 0.5,
                                       ),
                                     ),
                                   ),
-                                  for (final cancion in porArtista[artista]!
-                                    ..sort(
-                                        (a, b) => a.titulo.compareTo(b.titulo)))
+                                  for (final cancion
+                                      in porArtista[artista]!
+                                        ..sort((a, b) => a.titulo.compareTo(b.titulo)))
                                     _TarjetaCancion(
                                       cancion: cancion,
                                       artista: artista,
                                       genero: generosPorId[cancion.ritmoId],
-                                      esFavorita:
-                                          favoritoIds.contains(cancion.id),
-                                      onToggleFavorita: () =>
-                                          alternarFavorita(cancion),
+                                      esFavorita: favoritoIds.contains(cancion.id),
+                                      onToggleFavorita: () => alternarFavorita(cancion),
                                     ),
                                 ],
                               ],
@@ -367,8 +343,7 @@ class _ExplorarGeneros extends StatelessWidget {
   final VoidCallback onVerTodas;
 
   static bool _esNueva(Cancion c) =>
-      c.creadaEn != null &&
-      DateTime.now().difference(c.creadaEn!) <= const Duration(days: 7);
+      c.creadaEn != null && DateTime.now().difference(c.creadaEn!) <= const Duration(days: 7);
 
   Future<void> _agregarGenero(BuildContext context) async {
     final repositorio = context.read<Repositorio<Ritmo>>();
@@ -383,9 +358,7 @@ class _ExplorarGeneros extends StatelessWidget {
     for (final ritmo in generos) {
       if (ritmo.nombre.toLowerCase() == nombre.toLowerCase()) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Ya existía el género "${ritmo.nombre}".')),
-          );
+          mostrarToast(context, 'Ya existía el género "${ritmo.nombre}"');
         }
         return;
       }
@@ -409,8 +382,7 @@ class _ExplorarGeneros extends StatelessWidget {
           children: [
             Text(
               'Explorar por género',
-              style: tema.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w600),
+              style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
             TextButton(onPressed: onVerTodas, child: const Text('Ver todas')),
           ],
@@ -421,8 +393,7 @@ class _ExplorarGeneros extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 24),
             child: Text(
               'Todavía no hay alabanzas cargadas.',
-              style: tema.textTheme.bodyMedium
-                  ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+              style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
             ),
           )
         else
@@ -431,8 +402,7 @@ class _ExplorarGeneros extends StatelessWidget {
             physics: const NeverScrollableScrollPhysics(),
             // +1 de "Favoritas" (siempre), +1 de "Sin género" (si aplica),
             // +1 de "+ Nuevo género".
-            itemCount:
-                1 + conCanciones.length + (sinGenero.isNotEmpty ? 1 : 0) + 1,
+            itemCount: 1 + conCanciones.length + (sinGenero.isNotEmpty ? 1 : 0) + 1,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               mainAxisSpacing: 12,
@@ -453,8 +423,7 @@ class _ExplorarGeneros extends StatelessWidget {
               final indiceGenero = i - 1;
               if (indiceGenero < conCanciones.length) {
                 final genero = conCanciones[indiceGenero];
-                final delGenero =
-                    canciones.where((c) => c.ritmoId == genero.id).toList();
+                final delGenero = canciones.where((c) => c.ritmoId == genero.id).toList();
                 return _TarjetaGenero(
                   nombre: genero.nombre,
                   cantidad: delGenero.length,
@@ -473,8 +442,7 @@ class _ExplorarGeneros extends StatelessWidget {
                   onTap: onElegirSinGenero,
                 );
               }
-              return _TarjetaAgregarGenero(
-                  onTap: () => _agregarGenero(context));
+              return _TarjetaAgregarGenero(onTap: () => _agregarGenero(context));
             },
           ),
       ],
@@ -553,8 +521,7 @@ class _TarjetaGenero extends StatelessWidget {
                 top: 8,
                 right: 8,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
@@ -720,8 +687,7 @@ class _TarjetaCancion extends StatelessWidget {
                 const SizedBox(width: 4),
                 Text(
                   'Disponible offline',
-                  style:
-                      tema.textTheme.bodySmall?.copyWith(color: AppTheme.exito),
+                  style: tema.textTheme.bodySmall?.copyWith(color: AppTheme.exito),
                 ),
               ],
             ),

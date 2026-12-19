@@ -1,3 +1,4 @@
+import 'package:app_alabanzas/widgets/error_campo.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -17,7 +18,7 @@ class AgregarEjercicioScreen extends StatefulWidget {
 }
 
 class _AgregarEjercicioScreenState extends State<AgregarEjercicioScreen> {
-  final _tituloController = TextEditingController();
+  final _tituloController = ControlCampo();
   final _descripcionController = TextEditingController();
   final _seccionController = TextEditingController();
   String? _cancionId;
@@ -34,9 +35,7 @@ class _AgregarEjercicioScreenState extends State<AgregarEjercicioScreen> {
   Future<void> _guardar() async {
     final titulo = _tituloController.text.trim();
     if (titulo.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Falta el título del ejercicio.')),
-      );
+      _tituloController.marcar('Falta el título del ejercicio', () => setState(() {}));
       return;
     }
     setState(() => _guardando = true);
@@ -49,8 +48,7 @@ class _AgregarEjercicioScreenState extends State<AgregarEjercicioScreen> {
             descripcion: _descripcionController.text.trim(),
             autorUid: uid,
             cancionId: _cancionId,
-            seccionEtiqueta:
-                (_cancionId != null && seccion.isNotEmpty) ? seccion : null,
+            seccionEtiqueta: (_cancionId != null && seccion.isNotEmpty) ? seccion : null,
           ),
         );
     if (!mounted) return;
@@ -66,12 +64,13 @@ class _AgregarEjercicioScreenState extends State<AgregarEjercicioScreen> {
         child: ListView(
           children: [
             TextField(
+              focusNode: _tituloController.foco,
               controller: _tituloController,
               autofocus: true,
-              decoration: const InputDecoration(
+              decoration: _tituloController.decorar(const InputDecoration(
                 labelText: 'Título *',
                 hintText: 'Ej. Practicar el puente de Way Maker',
-              ),
+              )),
             ),
             const SizedBox(height: 16),
             TextField(

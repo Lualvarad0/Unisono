@@ -31,7 +31,7 @@ class DetectarTonalidadScreen extends StatelessWidget {
           children: [
             Text(
               'La detección automática por micrófono todavía no está '
-              'implementada — elegí el tono a mano por ahora.',
+              'implementada — elige el tono a mano por ahora.',
               style: tema.textTheme.bodyMedium
                   ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
             ),

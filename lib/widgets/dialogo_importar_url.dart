@@ -1,3 +1,4 @@
+import 'package:app_alabanzas/widgets/dialogo_unisono.dart';
 import 'package:flutter/material.dart';
 
 import 'package:app_alabanzas/widgets/acciones_dialogo.dart';
@@ -25,7 +26,11 @@ class _DialogoImportarUrlState extends State<DialogoImportarUrl> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Importar desde lacuerda.net'),
+      scrollable: true,
+      titlePadding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      title: const EncabezadoDialogo('Importar desde lacuerda.net'),
       content: TextField(
         controller: _controller,
         autofocus: true,

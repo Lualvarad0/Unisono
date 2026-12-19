@@ -1,3 +1,5 @@
+import 'package:app_alabanzas/widgets/error_campo.dart';
+import 'package:app_alabanzas/widgets/dialogo_unisono.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -52,7 +54,7 @@ class AgregarActividadScreen extends StatefulWidget {
 typedef _DatosFormulario = ({List<Cancion> canciones, List<Miembro> miembros});
 
 class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
-  final _nombreController = TextEditingController();
+  final _nombreController = ControlCampo();
   late DateTime _fecha;
   late List<SetlistEntry> _entradas;
   bool _guardando = false;
@@ -123,8 +125,7 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
     );
     if (hora == null || !mounted) return;
     setState(() {
-      _fecha =
-          DateTime(fecha.year, fecha.month, fecha.day, hora.hour, hora.minute);
+      _fecha = DateTime(fecha.year, fecha.month, fecha.day, hora.hour, hora.minute);
     });
   }
 
@@ -157,9 +158,7 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
   Future<void> _guardar() async {
     final nombre = _nombreController.text.trim();
     if (nombre.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Falta el nombre de la actividad.')),
-      );
+      _nombreController.marcar('Falta el nombre de la actividad', () => setState(() {}));
       return;
     }
     setState(() => _guardando = true);
@@ -218,17 +217,18 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
             for (final m in datos.miembros) m.id: m.nombre,
           };
 
-          return ListView(
+          return SingleChildScrollView(
             padding: const EdgeInsets.all(20),
-            children: [
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const EncabezadoSeccion('DATOS DE LA ACTIVIDAD'),
               const SizedBox(height: 12),
               TextField(
+                focusNode: _nombreController.foco,
                 controller: _nombreController,
-                decoration: const InputDecoration(
+                decoration: _nombreController.decorar(const InputDecoration(
                   labelText: 'Nombre *',
                   hintText: 'Ej. Servicio dominical',
-                ),
+                )),
               ),
               const SizedBox(height: 16),
               InkWell(
@@ -254,9 +254,7 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
                 children: [
                   const EncabezadoSeccion('SETLIST'),
                   TextButton.icon(
-                    onPressed: datos.canciones.isEmpty
-                        ? null
-                        : () => _agregarCancion(datos),
+                    onPressed: datos.canciones.isEmpty ? null : () => _agregarCancion(datos),
                     icon: const Icon(Icons.add, size: 18),
                     label: const Text('Agregar canción'),
                   ),
@@ -284,8 +282,7 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
                     final cancion = cancionPorId[entrada.cancionId];
                     final tonoResultante = cancion == null
                         ? null
-                        : transponerTono(
-                            cancion.tonoOriginal, entrada.tonoAsignado);
+                        : transponerTono(cancion.tonoOriginal, entrada.tonoAsignado);
                     final cantante = nombrePorMiembroId[entrada.cantanteId];
                     final tieneCantante = cantante != null && cantante.isNotEmpty;
                     return Card(
@@ -304,8 +301,7 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(Icons.music_note_outlined,
-                                        size: 14,
-                                        color: tema.colorScheme.onSurfaceVariant),
+                                        size: 14, color: tema.colorScheme.onSurfaceVariant),
                                     const SizedBox(width: 4),
                                     Text('Tono: $tonoResultante'),
                                   ],
@@ -317,13 +313,10 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(Icons.mic_outlined,
-                                      size: 14,
-                                      color: tema.colorScheme.onSurfaceVariant),
+                                      size: 14, color: tema.colorScheme.onSurfaceVariant),
                                   const SizedBox(width: 4),
                                   Text(
-                                    tieneCantante
-                                        ? cantante
-                                        : 'Sin cantante asignado',
+                                    tieneCantante ? cantante : 'Sin cantante asignado',
                                   ),
                                 ],
                               ),
@@ -355,10 +348,9 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
               Text(
                 '* obligatorio',
                 textAlign: TextAlign.center,
-                style: tema.textTheme.bodySmall
-                    ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
               ),
-            ],
+            ]),
           );
         },
       ),
@@ -387,7 +379,11 @@ class _DialogoEntradaSetlistState extends State<_DialogoEntradaSetlist> {
     final tonoResultante = transponerTono(_cancion.tonoOriginal, _tonoAsignado);
 
     return AlertDialog(
-      title: const Text('Agregar canción'),
+      scrollable: true,
+      titlePadding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      title: const EncabezadoDialogo('Agregar canción'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -397,8 +393,7 @@ class _DialogoEntradaSetlistState extends State<_DialogoEntradaSetlist> {
               initialValue: _cancion,
               decoration: const InputDecoration(labelText: 'Canción'),
               items: [
-                for (final c in widget.canciones)
-                  DropdownMenuItem(value: c, child: Text(c.titulo)),
+                for (final c in widget.canciones) DropdownMenuItem(value: c, child: Text(c.titulo)),
               ],
               onChanged: (valor) => setState(() {
                 if (valor != null) {
@@ -434,8 +429,7 @@ class _DialogoEntradaSetlistState extends State<_DialogoEntradaSetlist> {
               const SizedBox(height: 4),
               Text(
                 'Original ${_cancion.tonoOriginal}',
-                style: tema.textTheme.bodySmall
-                    ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
               ),
             ],
           ],

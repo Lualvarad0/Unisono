@@ -1,3 +1,5 @@
+import 'package:app_alabanzas/widgets/error_campo.dart';
+import 'package:app_alabanzas/widgets/dialogo_unisono.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -5,7 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:app_alabanzas/core/formato_fecha.dart';
 import 'package:app_alabanzas/models/miembro.dart';
 import 'package:app_alabanzas/repositories/miembro_repository.dart';
-import 'package:app_alabanzas/widgets/acciones_dialogo.dart';
+
 import 'package:app_alabanzas/widgets/encabezado_seccion.dart';
 import 'package:app_alabanzas/widgets/selector_segmentado.dart';
 
@@ -25,16 +27,12 @@ class EditarPerfilScreen extends StatefulWidget {
 
 /// Nombres fijos del selector, sin contar "Otro" — la válvula de escape
 /// de `instrumentosPredefinidos`, no un instrumento en sí mismo.
-final _opcionesFijas =
-    instrumentosPredefinidos.where((o) => o != 'Otro').toSet();
+final _opcionesFijas = instrumentosPredefinidos.where((o) => o != 'Otro').toSet();
 
 class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
-  late final _nombreController =
-      TextEditingController(text: widget.miembro.nombre);
-  late final _apellidoController =
-      TextEditingController(text: widget.miembro.apellido);
-  late final _telefonoController =
-      TextEditingController(text: widget.miembro.telefono ?? '');
+  late final _nombreController = ControlCampo(text: widget.miembro.nombre);
+  late final _apellidoController = TextEditingController(text: widget.miembro.apellido);
+  late final _telefonoController = TextEditingController(text: widget.miembro.telefono ?? '');
   // `null` = sin definir, 'Otro' = el texto libre de abajo, cualquier
   // otro valor = una de las opciones fijas tal cual. Si lo que ya tenía
   // guardado no es ninguna de las fijas (dato viejo, texto libre de
@@ -42,10 +40,8 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
   late String? _instrumentoSeleccionado = widget.miembro.instrumento == null ||
           widget.miembro.instrumento!.isEmpty
       ? null
-      : (_opcionesFijas.contains(widget.miembro.instrumento)
-          ? widget.miembro.instrumento
-          : 'Otro');
-  late final _otroInstrumentoController = TextEditingController(
+      : (_opcionesFijas.contains(widget.miembro.instrumento) ? widget.miembro.instrumento : 'Otro');
+  late final _otroInstrumentoController = ControlCampo(
     text: _instrumentoSeleccionado == 'Otro' ? widget.miembro.instrumento! : '',
   );
   late DateTime? _fechaNacimiento = widget.miembro.fechaNacimiento;
@@ -94,37 +90,23 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
   /// La única ventana flotante de esta pantalla: un aviso puntual, no un
   /// formulario — justo la distinción que separa "diálogo" de "pantalla".
   Future<bool> _confirmarDescartar() async {
-    final descartar = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('¿Descartar cambios?'),
-        content: const Text('Todavía no guardaste lo que editaste acá.'),
-        actions: [
-          AccionesDialogo(
-            textoSecundario: 'Seguir editando',
-            onSecundario: () => Navigator.of(context).pop(false),
-            textoPrimario: 'Descartar',
-            onPrimario: () => Navigator.of(context).pop(true),
-          ),
-        ],
-      ),
-    );
-    return descartar ?? false;
+    final descartar = await confirmar(context,
+        titulo: '¿Descartar cambios?',
+        mensaje: 'Todavía no guardaste lo que editaste aquí.',
+        textoCancelar: 'Seguir editando',
+        textoConfirmar: 'Descartar',
+        tipo: TipoDialogo.destructivo);
+    return descartar;
   }
 
   Future<void> _guardar() async {
     final nombre = _nombreController.text.trim();
     if (nombre.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Falta tu nombre.')),
-      );
+      _nombreController.marcar('Falta tu nombre', () => setState(() {}));
       return;
     }
-    if (_instrumentoSeleccionado == 'Otro' &&
-        _otroInstrumentoController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Indicá cuál es tu instrumento.')),
-      );
+    if (_instrumentoSeleccionado == 'Otro' && _otroInstrumentoController.text.trim().isEmpty) {
+      _otroInstrumentoController.marcar('Indica cuál es tu instrumento', () => setState(() {}));
       return;
     }
     setState(() => _guardando = true);
@@ -140,8 +122,7 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
     // cualquier otro motivo.
     final ordenInstrumento = instrumento == null
         ? null
-        : (instrumento != widget.miembro.instrumento ||
-                widget.miembro.ordenInstrumento == null)
+        : (instrumento != widget.miembro.instrumento || widget.miembro.ordenInstrumento == null)
             ? await repositorio.siguienteOrdenInstrumento(
                 instrumento,
                 excluirMiembroId: widget.miembro.id,
@@ -181,15 +162,16 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
       onPopInvokedWithResult: _manejarPop,
       child: Scaffold(
         appBar: AppBar(title: const Text('Editar perfil')),
-        body: ListView(
+        body: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
-          children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const EncabezadoSeccion('DATOS PERSONALES'),
             const SizedBox(height: 12),
             TextField(
+              focusNode: _nombreController.foco,
               controller: _nombreController,
               autofocus: true,
-              decoration: const InputDecoration(labelText: 'Nombre *'),
+              decoration: _nombreController.decorar(const InputDecoration(labelText: 'Nombre *')),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 16),
@@ -203,8 +185,7 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
               onTap: _elegirFechaNacimiento,
               borderRadius: BorderRadius.circular(8),
               child: InputDecorator(
-                decoration:
-                    const InputDecoration(labelText: 'Fecha de nacimiento'),
+                decoration: const InputDecoration(labelText: 'Fecha de nacimiento'),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -213,8 +194,7 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
                           ? 'Sin definir'
                           : formatearFechaLarga(_fechaNacimiento!),
                     ),
-                    Icon(Icons.cake_outlined,
-                        size: 20, color: tema.colorScheme.onSurfaceVariant),
+                    Icon(Icons.cake_outlined, size: 20, color: tema.colorScheme.onSurfaceVariant),
                   ],
                 ),
               ),
@@ -238,18 +218,18 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
                 for (final opcion in instrumentosPredefinidos)
                   DropdownMenuItem(value: opcion, child: Text(opcion)),
               ],
-              onChanged: (valor) =>
-                  setState(() => _instrumentoSeleccionado = valor),
+              onChanged: (valor) => setState(() => _instrumentoSeleccionado = valor),
             ),
             if (_instrumentoSeleccionado == 'Otro') ...[
               const SizedBox(height: 16),
               TextField(
+                focusNode: _otroInstrumentoController.foco,
                 controller: _otroInstrumentoController,
                 autofocus: true,
-                decoration: const InputDecoration(
+                decoration: _otroInstrumentoController.decorar(const InputDecoration(
                   labelText: 'Cuál',
                   hintText: 'Ej. Pandereta, Violín',
-                ),
+                )),
                 onChanged: (_) => setState(() {}),
               ),
             ],
@@ -288,7 +268,7 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
                     )
                   : const Text('Guardar cambios'),
             ),
-          ],
+          ]),
         ),
       ),
     );
