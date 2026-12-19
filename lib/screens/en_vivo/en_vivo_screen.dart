@@ -81,14 +81,12 @@ class EnVivoScreen extends StatelessWidget {
                     stream: context.read<Repositorio<Miembro>>().watchAll(),
                     builder: (context, snapshotMiembros) {
                       final nombrePorMiembroId = {
-                        for (final m in snapshotMiembros.data ?? const <Miembro>[])
-                          m.id: m.nombre,
+                        for (final m in snapshotMiembros.data ?? const <Miembro>[]) m.id: m.nombre,
                       };
                       final conexionLocal = context.read<ConexionLocalService>();
                       return StreamBuilder<EstadoEnVivoLocal>(
                         initialData: conexionLocal.ultimoEstado(actividad.id),
-                        stream: conexionLocal.estados
-                            .where((e) => e.actividadId == actividad.id),
+                        stream: conexionLocal.estados.where((e) => e.actividadId == actividad.id),
                         builder: (context, snapshotEstadoLocal) {
                           final estadoLocal = snapshotEstadoLocal.data;
                           // El estado que llega por red local (sin
@@ -98,8 +96,7 @@ class EnVivoScreen extends StatelessWidget {
                               ? actividad
                               : actividad.copyWith(
                                   cancionActivaId: estadoLocal.cancionActivaId,
-                                  limpiarCancionActiva:
-                                      estadoLocal.cancionActivaId == null,
+                                  limpiarCancionActiva: estadoLocal.cancionActivaId == null,
                                   seccionActivaIndice: estadoLocal.seccionActivaIndice,
                                 );
                           return _Contenido(
@@ -173,6 +170,7 @@ class _Contenido extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
+    final entradas = ordenPlano(actividad);
     return Column(
       children: [
         Padding(
@@ -211,8 +209,8 @@ class _Contenido extends StatelessWidget {
                 child: Text(
                   'Esta actividad todavía no tiene setlist cargado.',
                   textAlign: TextAlign.center,
-                  style: tema.textTheme.bodyMedium
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                  style:
+                      tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
                 ),
               ),
             ),
@@ -221,10 +219,10 @@ class _Contenido extends StatelessWidget {
           Expanded(
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              itemCount: actividad.setlist.length,
+              itemCount: entradas.length,
               separatorBuilder: (_, __) => const SizedBox(height: 8),
               itemBuilder: (context, i) {
-                final entrada = actividad.setlist[i];
+                final entrada = entradas[i];
                 final cancion = cancionPorId[entrada.cancionId];
                 final activa = actividad.cancionActivaId == entrada.cancionId;
                 final tono = cancion == null
@@ -233,7 +231,7 @@ class _Contenido extends StatelessWidget {
                 return Card(
                   color: activa ? tema.colorScheme.primaryContainer : null,
                   child: ListTile(
-                    leading: CircleAvatar(child: Text('${entrada.orden + 1}')),
+                    leading: CircleAvatar(child: Text('${i + 1}')),
                     title: Text(cancion?.titulo ?? 'Canción eliminada'),
                     subtitle: Text([
                       if (tono != null) 'Tono $tono',

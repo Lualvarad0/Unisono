@@ -1,3 +1,4 @@
+import 'acciones_actividad.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -28,32 +29,26 @@ class DetalleActividadScreen extends StatelessWidget {
 
     return Scaffold(
       body: FutureBuilder<Miembro?>(
-        future: uid == null
-            ? null
-            : context.read<MiembroRepository>().buscarPorUid(uid),
+        future: uid == null ? null : context.read<MiembroRepository>().buscarPorUid(uid),
         builder: (context, snapshotYo) {
-          final esLider =
-              snapshotYo.data?.roles.contains(RolMiembro.lider) ?? false;
+          final esLider = snapshotYo.data?.roles.contains(RolMiembro.lider) ?? false;
           return StreamBuilder<List<Cancion>>(
             stream: context.read<Repositorio<Cancion>>().watchAll(),
             builder: (context, snapshotCanciones) {
               final cancionPorId = {
-                for (final c in snapshotCanciones.data ?? const <Cancion>[])
-                  c.id: c,
+                for (final c in snapshotCanciones.data ?? const <Cancion>[]) c.id: c,
               };
               return StreamBuilder<List<Miembro>>(
                 stream: context.read<Repositorio<Miembro>>().watchAll(),
                 builder: (context, snapshotMiembros) {
                   final nombrePorMiembroId = {
-                    for (final m in snapshotMiembros.data ?? const <Miembro>[])
-                      m.id: m.nombre,
+                    for (final m in snapshotMiembros.data ?? const <Miembro>[]) m.id: m.nombre,
                   };
                   return StreamBuilder<List<Actividad>>(
                     stream: context.read<Repositorio<Actividad>>().watchAll(),
                     builder: (context, snapshot) {
                       final coincidencias =
-                          (snapshot.data ?? const <Actividad>[])
-                              .where((a) => a.id == actividadId);
+                          (snapshot.data ?? const <Actividad>[]).where((a) => a.id == actividadId);
                       if (coincidencias.isEmpty) {
                         return const Center(
                           child: CircularProgressIndicator(),
@@ -62,6 +57,7 @@ class DetalleActividadScreen extends StatelessWidget {
                       return _Contenido(
                         actividad: coincidencias.first,
                         esLider: esLider,
+                        miembro: snapshotYo.data,
                         cancionPorId: cancionPorId,
                         nombrePorMiembroId: nombrePorMiembroId,
                       );
@@ -81,12 +77,14 @@ class _Contenido extends StatelessWidget {
   const _Contenido({
     required this.actividad,
     required this.esLider,
+    required this.miembro,
     required this.cancionPorId,
     required this.nombrePorMiembroId,
   });
 
   final Actividad actividad;
   final bool esLider;
+  final Miembro? miembro;
   final Map<String, Cancion> cancionPorId;
   final Map<String, String> nombrePorMiembroId;
 
@@ -105,35 +103,48 @@ class _Contenido extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-
+    final yo = miembro;
     return CustomScrollView(
       slivers: [
         SliverAppBar(
           title: Text(actividad.nombre),
           floating: true,
           actions: [
-            if (esLider) ...[
-              IconButton(
-                icon: const Icon(Icons.edit_outlined),
-                tooltip: 'Editar actividad',
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        AgregarActividadScreen(actividadExistente: actividad),
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.content_copy_outlined),
-                tooltip: 'Duplicar actividad',
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        AgregarActividadScreen(duplicarDesde: actividad),
-                  ),
-                ),
-              ),
-            ],
+            if (yo != null && (esLider || puedeEliminarActividades(yo)))
+              PopupMenuButton<String>(
+                  onSelected: (accion) async {
+                    final nav = Navigator.of(context);
+                    final ruta = ModalRoute.of(context);
+                    if (accion == 'eliminar') {
+                      if (await eliminarActividad(context, actividad, yo) &&
+                          nav.mounted &&
+                          ruta?.isCurrent == true) {
+                        nav.pop();
+                      }
+                      return;
+                    }
+                    final borrada = await nav.push<bool>(MaterialPageRoute(
+                        builder: (_) => accion == 'editar'
+                            ? AgregarActividadScreen(actividadExistente: actividad)
+                            : AgregarActividadScreen(duplicarDesde: actividad)));
+                    if (borrada == true && nav.mounted && ruta?.isCurrent == true) nav.pop();
+                  },
+                  itemBuilder: (_) => [
+                        if (esLider) ...[
+                          const PopupMenuItem(value: 'editar', child: Text('Editar')),
+                          const PopupMenuItem(value: 'duplicar', child: Text('Duplicar')),
+                          const PopupMenuDivider()
+                        ],
+                        if (puedeEliminarActividades(yo))
+                          PopupMenuItem(
+                              enabled: !actividad.enVivo,
+                              value: 'eliminar',
+                              child: Text('Eliminar actividad',
+                                  style: TextStyle(
+                                      color: actividad.enVivo
+                                          ? tema.disabledColor
+                                          : ColoresAviso.of(context).peligroTexto)))
+                      ])
           ],
         ),
         SliverToBoxAdapter(
@@ -142,8 +153,7 @@ class _Contenido extends StatelessWidget {
             child: Text(
               '${formatearFechaActividad(actividad.fecha)} · '
               '${TimeOfDay.fromDateTime(actividad.fecha).format(context)}',
-              style: tema.textTheme.bodyMedium
-                  ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+              style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
             ),
           ),
         ),
@@ -163,8 +173,7 @@ class _Contenido extends StatelessWidget {
                       for (final nombre in _cantantesUnicos)
                         Chip(
                           avatar: CircleAvatar(
-                            backgroundColor:
-                                AppTheme.acento.withValues(alpha: 0.16),
+                            backgroundColor: AppTheme.acento.withValues(alpha: 0.16),
                             child: Text(
                               nombre[0].toUpperCase(),
                               style: TextStyle(
@@ -188,8 +197,8 @@ class _Contenido extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
               child: Text(
                 'Todavía no se cargó el setlist.',
-                style: tema.textTheme.bodyMedium
-                    ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                style:
+                    tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
               ),
             ),
           )
@@ -198,12 +207,24 @@ class _Contenido extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
             sliver: SliverList.list(
               children: [
-                for (final entrada in actividad.setlist)
+                for (final (i, entrada) in ordenPlano(actividad).indexed) ...[
+                  if (entrada.orden == 0)
+                    Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: EncabezadoSeccion(actividad.bloquesOrdenados
+                            .where((b) => b.id == entrada.bloqueId)
+                            .first
+                            .nombre
+                            .toUpperCase())),
                   _FilaSetlist(
+                    numero: i + 1,
                     entrada: entrada,
                     cancion: cancionPorId[entrada.cancionId],
                     cantanteNombre: nombrePorMiembroId[entrada.cantanteId],
                   ),
+                  if (entrada.enganchadaConSiguiente)
+                    const Text('🔗 Sin pausa', textAlign: TextAlign.center),
+                ]
               ],
             ),
           ),
@@ -215,11 +236,13 @@ class _Contenido extends StatelessWidget {
 class _FilaSetlist extends StatelessWidget {
   const _FilaSetlist({
     required this.entrada,
+    required this.numero,
     required this.cancion,
     required this.cantanteNombre,
   });
 
   final SetlistEntry entrada;
+  final int numero;
   final Cancion? cancion;
   final String? cantanteNombre;
 
@@ -234,7 +257,7 @@ class _FilaSetlist extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
-        leading: CircleAvatar(child: Text('${entrada.orden + 1}')),
+        leading: CircleAvatar(child: Text('$numero')),
         title: Text(cancion?.titulo ?? 'Canción eliminada'),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -257,8 +280,7 @@ class _FilaSetlist extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.mic_outlined,
-                      size: 14, color: tema.colorScheme.onSurfaceVariant),
+                  Icon(Icons.mic_outlined, size: 14, color: tema.colorScheme.onSurfaceVariant),
                   const SizedBox(width: 4),
                   Text(tieneCantante ? cantanteNombre! : 'Sin cantante asignado'),
                 ],

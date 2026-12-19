@@ -1,3 +1,4 @@
+import 'bloque_setlist.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:equatable/equatable.dart';
 
@@ -13,6 +14,7 @@ class Actividad extends Equatable {
     required this.nombre,
     required this.fecha,
     this.setlist = const [],
+    this.bloques = const [],
     this.cancionActivaId,
     this.seccionActivaIndice = 0,
   });
@@ -21,6 +23,34 @@ class Actividad extends Equatable {
   final String nombre;
   final DateTime fecha;
   final List<SetlistEntry> setlist;
+  final List<BloqueSetlist> bloques;
+  bool get enVivo => cancionActivaId != null;
+
+  /// Identificador estable al volver a leer un documento anterior a los bloques.
+  static const legado = BloqueSetlist(id: 'setlist', nombre: 'Setlist', orden: 0);
+  List<BloqueSetlist> get bloquesOrdenados {
+    if (bloques.isEmpty) return [legado];
+    final lista = [...bloques]..sort((a, b) => a.orden.compareTo(b.orden));
+    if (setlist.any((e) => !lista.any((b) => b.id == e.bloqueId)) &&
+        !lista.any((b) => b.id == legado.id)) {
+      lista.add(legado.copyWith(orden: lista.length, nombre: 'Sin bloque'));
+    }
+    return lista;
+  }
+
+  List<SetlistEntry> get entradasOrdenadas {
+    final lista = bloquesOrdenados;
+    final ids = lista.map((b) => b.id).toSet();
+    final grupos = <String, List<SetlistEntry>>{};
+    for (final e in setlist) {
+      final id = ids.contains(e.bloqueId) ? e.bloqueId! : legado.id;
+      (grupos[id] ??= []).add(e.bloqueId == id ? e : e.copyWith(bloqueId: id));
+    }
+    for (final grupo in grupos.values) {
+      grupo.sort((a, b) => a.orden.compareTo(b.orden));
+    }
+    return [for (final b in lista) ...?grupos[b.id]];
+  }
 
   /// Qué canción del setlist está mostrando el líder en Vista en vivo
   /// ahora mismo — `null` significa que nadie está transmitiendo. Es la
@@ -43,7 +73,8 @@ class Actividad extends Equatable {
         .map((e) => SetlistEntry.fromMap(Map<String, dynamic>.from(e as Map)))
         .toList()
       ..sort((a, b) => a.orden.compareTo(b.orden));
-    return Actividad(
+    final actividad = Actividad(
+      bloques: leerBloques(map),
       id: id,
       nombre: map['nombre'] as String? ?? '',
       fecha: (map['fecha'] as Timestamp?)?.toDate() ?? DateTime.now(),
@@ -51,12 +82,15 @@ class Actividad extends Equatable {
       cancionActivaId: map['cancionActivaId'] as String?,
       seccionActivaIndice: (map['seccionActivaIndice'] as num?)?.toInt() ?? 0,
     );
+    return actividad.copyWith(
+        bloques: actividad.bloquesOrdenados, setlist: actividad.entradasOrdenadas);
   }
 
   Map<String, dynamic> toMap() => {
         'nombre': nombre,
         'fecha': Timestamp.fromDate(fecha),
-        'setlist': setlist.map((e) => e.toMap()).toList(),
+        'bloques': bloquesOrdenados.map((b) => b.toMap()).toList(),
+        'setlist': entradasOrdenadas.map((e) => e.toMap()).toList(),
         'cancionActivaId': cancionActivaId,
         'seccionActivaIndice': seccionActivaIndice,
       };
@@ -65,6 +99,7 @@ class Actividad extends Equatable {
     String? nombre,
     DateTime? fecha,
     List<SetlistEntry>? setlist,
+    List<BloqueSetlist>? bloques,
     String? cancionActivaId,
     bool limpiarCancionActiva = false,
     int? seccionActivaIndice,
@@ -74,9 +109,8 @@ class Actividad extends Equatable {
       nombre: nombre ?? this.nombre,
       fecha: fecha ?? this.fecha,
       setlist: setlist ?? this.setlist,
-      cancionActivaId: limpiarCancionActiva
-          ? null
-          : (cancionActivaId ?? this.cancionActivaId),
+      bloques: bloques ?? this.bloques,
+      cancionActivaId: limpiarCancionActiva ? null : (cancionActivaId ?? this.cancionActivaId),
       seccionActivaIndice: seccionActivaIndice ?? this.seccionActivaIndice,
     );
   }
@@ -88,5 +122,5 @@ class Actividad extends Equatable {
 
   @override
   List<Object?> get props =>
-      [id, nombre, fecha, setlist, cancionActivaId, seccionActivaIndice];
+      [id, nombre, fecha, bloques, setlist, cancionActivaId, seccionActivaIndice];
 }

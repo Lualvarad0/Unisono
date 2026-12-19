@@ -19,4 +19,25 @@ class ActividadRepository extends FirestoreRepository<Actividad> {
         .snapshots()
         .map((snapshot) => snapshot.docs.map((doc) => doc.data()).toList());
   }
+
+  /// La comprobación y el borrado comparten transacción para que otro
+  /// integrante no pueda iniciar el servicio entre ambos pasos.
+  Future<Actividad?> eliminarSiInactiva(String id) async {
+    final ref = collection.doc(id);
+    return collection.firestore.runTransaction<Actividad?>((tx) async {
+      final actual = (await tx.get(ref)).data();
+      if (actual == null) throw StateError('La actividad ya no existe');
+      if (actual.enVivo) return null;
+      tx.delete(ref);
+      return actual;
+    });
+  }
+
+  /// Al editar el programa no se modifica el estado de la transmisión.
+  Future<void> guardarPrograma(Actividad actividad) {
+    final datos = actividad.toMap()
+      ..remove('cancionActivaId')
+      ..remove('seccionActivaIndice');
+    return collection.doc(actividad.id).update(datos);
+  }
 }

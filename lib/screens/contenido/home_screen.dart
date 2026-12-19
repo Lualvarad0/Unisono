@@ -336,7 +336,7 @@ class _TarjetaProximoServicio extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                             letterSpacing: 1,
                             color: azul.infoTexto))),
-                if (etiqueta != null)
+                if (etiqueta != null && etiqueta.isNotEmpty)
                   Container(
                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                       decoration: BoxDecoration(
@@ -401,7 +401,7 @@ class _VistaSetlist extends StatelessWidget {
     final miembros = {
       for (final m in context.watch<List<Miembro>?>() ?? const <Miembro>[]) m.id: m.nombre
     };
-    final entradas = actividad.setlist.toList()..sort((a, b) => a.orden.compareTo(b.orden));
+    final entradas = ordenPlano(actividad);
     final secundario = _secundario(context).copyWith(fontSize: 12);
     return Container(
         padding: const EdgeInsets.all(12),
@@ -411,11 +411,12 @@ class _VistaSetlist extends StatelessWidget {
         child: Column(spacing: 8, crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (entradas.isEmpty)
             Text('Todavía no hay alabanzas en este setlist', style: _secundario(context)),
-          ...entradas.take(3).map((e) {
+          ...entradas.take(3).indexed.map((par) {
+            final (indice, e) = par;
             final cancion = canciones[e.cancionId];
             final nombre = miembros[e.cantanteId];
             return Row(children: [
-              SizedBox(width: 22, child: Text('${e.orden + 1}', style: secundario)),
+              SizedBox(width: 22, child: Text('${indice + 1}', style: secundario)),
               Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(cancion?.titulo ?? 'Alabanza no disponible',

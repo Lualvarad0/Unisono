@@ -38,7 +38,7 @@ extension TamanoLetraEscala on TamanoLetra {
 /// disparar un cambio sin escuchar.
 class PreferenciasService extends ChangeNotifier {
   PreferenciasService(this._prefs);
-  int get ordenRepertorio=>_prefs.getInt('orden_repertorio')??0;
+  int get ordenRepertorio => _prefs.getInt('orden_repertorio') ?? 0;
   Future<void> cambiarOrdenRepertorio(int valor) async {
     await _prefs.setInt('orden_repertorio', valor);
     notifyListeners();
@@ -93,8 +93,7 @@ class PreferenciasService extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool get mantenerPantallaEncendida =>
-      _prefs.getBool(_clavePantallaEncendida) ?? true;
+  bool get mantenerPantallaEncendida => _prefs.getBool(_clavePantallaEncendida) ?? true;
 
   Future<void> cambiarMantenerPantallaEncendida(bool valor) async {
     await _prefs.setBool(_clavePantallaEncendida, valor);
@@ -104,11 +103,15 @@ class PreferenciasService extends ChangeNotifier {
   /// Escala de letra y acorde del control "A− A+" de la Vista de canción
   /// (Paso 5, no confundir con [tamanoLetra] de la Vista en vivo): entre
   /// 0.85× y 1.6×, en pasos de 0.1. 1.0 = tamaño base.
-  double get escalaTextoCancion =>
-      _prefs.getDouble(_claveEscalaTextoCancion) ?? 1.0;
+  double get escalaTextoCancion => _prefs.getDouble(_claveEscalaTextoCancion) ?? 1.0;
 
   Future<void> cambiarEscalaTextoCancion(double valor) async {
     await _prefs.setDouble(_claveEscalaTextoCancion, valor);
     notifyListeners();
+  }
+
+  String? plantillaSetlist(String equipoId) => _prefs.getString('plantilla_setlist_$equipoId');
+  Future<void> recordarPlantilla(String equipoId, String plantillaId) async {
+    await _prefs.setString('plantilla_setlist_$equipoId', plantillaId);
   }
 }

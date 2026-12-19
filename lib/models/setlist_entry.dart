@@ -11,10 +11,16 @@ class SetlistEntry extends Equatable {
     required this.orden,
     required this.cantanteId,
     this.tonoAsignado = 0,
+    this.bloqueId,
+    this.enganchadaConSiguiente = false,
   });
 
   final String cancionId;
+
+  /// Posición relativa al bloque, desde cero.
   final int orden;
+  final String? bloqueId;
+  final bool enganchadaConSiguiente;
 
   /// Referencia a `Miembro.id`.
   final String cantanteId;
@@ -26,6 +32,8 @@ class SetlistEntry extends Equatable {
   factory SetlistEntry.fromMap(Map<String, dynamic> map) {
     return SetlistEntry(
       cancionId: map['cancionId'] as String? ?? '',
+      bloqueId: map['bloqueId'] as String?,
+      enganchadaConSiguiente: map['enganchadaConSiguiente'] as bool? ?? false,
       orden: (map['orden'] as num?)?.toInt() ?? 0,
       cantanteId: map['cantanteId'] as String? ?? '',
       tonoAsignado: (map['tonoAsignado'] as num?)?.toInt() ?? 0,
@@ -35,6 +43,8 @@ class SetlistEntry extends Equatable {
   Map<String, dynamic> toMap() => {
         'cancionId': cancionId,
         'orden': orden,
+        'bloqueId': bloqueId,
+        'enganchadaConSiguiente': enganchadaConSiguiente,
         'cantanteId': cantanteId,
         'tonoAsignado': tonoAsignado,
       };
@@ -42,17 +52,22 @@ class SetlistEntry extends Equatable {
   SetlistEntry copyWith({
     String? cancionId,
     int? orden,
+    String? bloqueId,
+    bool? enganchadaConSiguiente,
     String? cantanteId,
     int? tonoAsignado,
   }) {
     return SetlistEntry(
       cancionId: cancionId ?? this.cancionId,
       orden: orden ?? this.orden,
+      bloqueId: bloqueId ?? this.bloqueId,
+      enganchadaConSiguiente: enganchadaConSiguiente ?? this.enganchadaConSiguiente,
       cantanteId: cantanteId ?? this.cantanteId,
       tonoAsignado: tonoAsignado ?? this.tonoAsignado,
     );
   }
 
   @override
-  List<Object?> get props => [cancionId, orden, cantanteId, tonoAsignado];
+  List<Object?> get props =>
+      [cancionId, orden, cantanteId, tonoAsignado, bloqueId, enganchadaConSiguiente];
 }
