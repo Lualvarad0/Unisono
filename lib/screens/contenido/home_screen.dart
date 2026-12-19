@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app_alabanzas/core/firestore/repositorio.dart';
@@ -16,25 +15,20 @@ import 'package:app_alabanzas/screens/actividades/detalle_actividad_screen.dart'
 import 'package:app_alabanzas/screens/contenido/agregar_alabanza_screen.dart';
 import 'package:app_alabanzas/screens/contenido/cancion_utils.dart';
 import 'package:app_alabanzas/screens/contenido/detalle_alabanza_screen.dart';
-import 'package:app_alabanzas/screens/contenido/repertorio_screen.dart';
+import 'package:app_alabanzas/models/artista.dart';
 import 'package:app_alabanzas/screens/ejercicios/ejercicios_screen.dart';
 import 'package:app_alabanzas/screens/notas/mis_notas_screen.dart';
 import 'package:app_alabanzas/services/conectividad_service.dart';
 import 'package:app_alabanzas/widgets/calendario_mensual.dart';
-import 'package:app_alabanzas/widgets/encabezado_seccion.dart';
+import 'package:app_alabanzas/models/ritmo.dart';
+import 'package:app_alabanzas/widgets/tira_semana.dart';
 
-/// Pantalla 6 del prototipo. Punto de entrada después de Acceso — resumen
-/// corto del repertorio y accesos directos a lo que se usa más seguido.
-///
-/// "Modo en vivo" todavía no lleva a nada real — solo cambia a la
-/// pestaña "En vivo" del shell, que hoy es un placeholder (el Paso 4
-/// tiene el prototipo P2P aislado en `main_prototipo_sync_local.dart`;
-/// falta conectarlo al estado real de una canción).
+/// Resumen del equipo, la próxima actividad y el repertorio reciente.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.onModoEnVivo});
+  const HomeScreen({super.key, required this.onModoEnVivo, required this.onRepertorio});
 
   /// Cambia a la pestaña "En vivo" del shell — ver `PrincipalShellScreen`.
-  final VoidCallback onModoEnVivo;
+  final VoidCallback onModoEnVivo, onRepertorio;
 
   static String _saludo() {
     final hora = DateTime.now().hour;
@@ -48,229 +42,163 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
     final uid = context.read<AutenticacionService>().usuarioActual?.uid;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          FutureBuilder<Miembro?>(
-            future: uid == null
-                ? null
-                : context.read<MiembroRepository>().buscarPorUid(uid),
-            builder: (context, snapshot) {
-              final miembro = snapshot.data;
-              final nombre = miembro?.nombreCompleto ?? '';
-              final iniciales =
-                  nombre.trim().isEmpty ? '?' : nombre.trim()[0].toUpperCase();
-              final foto = miembro?.fotoUrl;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Cursiva (Dancing Script) solo en el saludo —
-                            // contraste a propósito con el Inter/Poppins
-                            // del resto de la app, para que se lea como un
-                            // gesto personal, no como un encabezado más.
-                            Text(
-                              _saludo(),
-                              style: GoogleFonts.dancingScript(
-                                textStyle: tema.textTheme.bodyLarge,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            // Probamos Dancing Script y después Great
-                            // Vibes acá, pero ninguna cursiva convenció —
-                            // vuelve a letra de molde, en negrita y con
-                            // el acento (mismo tratamiento que los
-                            // encabezados de sección) para que siga
-                            // resaltando frente al saludo en cursiva de
-                            // arriba, sin competir con él en estilo.
-                            Text(
-                              nombre,
-                              style: GoogleFonts.poppins(
-                                textStyle: tema.textTheme.headlineSmall,
-                                color: AppTheme.acento,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      CircleAvatar(
-                        radius: 24,
-                        backgroundColor: AppTheme.acento.withValues(alpha: 0.16),
-                        backgroundImage: foto == null ? null : NetworkImage(foto),
-                        child: foto == null
-                            ? Text(
-                                iniciales,
-                                style: tema.textTheme.titleMedium?.copyWith(
-                                  color: tema.colorScheme.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              )
-                            : null,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.groups_outlined,
-                        size: 16,
-                        color: tema.colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        context.watch<Equipo>().nombre,
-                        style: tema.textTheme.bodySmall?.copyWith(
-                          color: tema.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 20),
-          const EncabezadoSeccion('CALENDARIO'),
-          const SizedBox(height: 12),
-          const _CalendarioDashboard(),
-          const SizedBox(height: 20),
-          const _TarjetaProximoServicio(),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              StreamBuilder<List<Cancion>>(
-                stream: context.read<Repositorio<Cancion>>().watchAll(),
-                builder: (context, snapshot) {
-                  final sincronizado =
-                      snapshot.connectionState != ConnectionState.waiting;
-                  return _IndicadorEstado(
-                    color: sincronizado
-                        ? AppTheme.exito
-                        : tema.colorScheme.onSurfaceVariant,
-                    texto: sincronizado
-                        ? 'Repertorio sincronizado'
-                        : 'Sincronizando repertorio...',
-                  );
-                },
-              ),
-              const SizedBox(width: 16),
-              const _IndicadorConectividad(),
-            ],
-          ),
-          const SizedBox(height: 28),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 1.6,
-            children: [
-              _AccesoCard(
-                icono: Icons.sensors,
-                etiqueta: 'Modo en vivo',
-                destacado: true,
-                onTap: onModoEnVivo,
-              ),
-              _AccesoCard(
-                icono: Icons.library_music_outlined,
-                etiqueta: 'Repertorio',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const RepertorioScreen()),
-                ),
-              ),
-              _AccesoCard(
-                icono: Icons.add,
-                etiqueta: 'Agregar alabanza',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const AgregarAlabanzaScreen(),
-                  ),
-                ),
-              ),
-              _AccesoCard(
-                icono: Icons.sticky_note_2_outlined,
-                etiqueta: 'Mis notas',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const MisNotasScreen()),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const EjerciciosScreen()),
-              ),
-              icon: const Icon(Icons.fitness_center_outlined),
-              label: const Text('Ejercicios para practicar'),
-            ),
-          ),
-          const SizedBox(height: 32),
-          Text(
-            'RECIENTES',
-            style: tema.textTheme.labelLarge?.copyWith(
-              color: tema.colorScheme.onSurfaceVariant,
-              letterSpacing: 0.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 12),
-          StreamBuilder<List<Cancion>>(
-            stream: context.read<Repositorio<Cancion>>().watchAll(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: LinearProgressIndicator(),
-                );
-              }
-              final canciones = snapshot.data!;
-              if (canciones.isEmpty) {
-                return Text(
-                  'Todavía no cargaste ninguna alabanza.',
-                  style: tema.textTheme.bodyMedium
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                );
-              }
-              final destacadas =
-                  ordenarPorRecientes(canciones).take(3).toList();
-              return Column(
-                children: [
-                  for (final cancion in destacadas)
-                    _TarjetaCancionReciente(cancion: cancion),
-                ],
-              );
-            },
-          ),
+    return MultiProvider(
+        providers: [
+          FutureProvider<Miembro?>(
+              initialData: null,
+              create: (ctx) => uid == null
+                  ? Future.value(null)
+                  : ctx.read<MiembroRepository>().buscarPorUid(uid),
+              catchError: (_, __) => null),
+          _datos<Actividad>(),
+          _datos<Cancion>(),
+          _datos<Miembro>(),
+          _datos<Ritmo>(),
+          _datos<Artista>(),
         ],
-      ),
-    );
+        child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 20, children: [
+              _Encabezado(_saludo()),
+              _TarjetaProximoServicio(onModoEnVivo),
+              const _CalendarioDashboard(),
+              const _Accesos(),
+              _Recientes(onRepertorio)
+            ])));
+  }
+
+  /// Una suscripción por colección, compartida entre las secciones.
+  StreamProvider<List<T>?> _datos<T>() => StreamProvider<List<T>?>(
+      initialData: null,
+      create: (ctx) => ctx.read<Repositorio<T>>().watchAll(),
+      catchError: (_, __) => null);
+}
+
+const _seccion = TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
+const _titulo =
+    TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.3, height: 1.18);
+const _fila = TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25);
+TextStyle _secundario(BuildContext context) =>
+    TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.3);
+
+void _abrir(BuildContext context, Widget pantalla) =>
+    Navigator.push(context, MaterialPageRoute(builder: (_) => pantalla));
+
+class _Tarjeta extends StatelessWidget {
+  const _Tarjeta(this.child, {this.radio = 14});
+  final Widget child;
+  final double radio;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Material(
+        color: c.brightness == Brightness.dark ? c.surfaceContainer : c.surface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(radio), side: BorderSide(color: c.outlineVariant)),
+        clipBehavior: Clip.antiAlias,
+        child: child);
   }
 }
 
-/// Calendario mensual con las Actividades marcadas — da el panorama del
-/// mes de un vistazo, antes de la tarjeta de detalle del próximo
-/// servicio. Cualquiera puede tocar un día con actividad para ver el
-/// detalle; un día vacío solo hace algo si quien mira es líder, que
-/// puede crear una actividad nueva ahí mismo (antes esto vivía
-/// exclusivamente en la pestaña Setlists).
+class _Encabezado extends StatelessWidget {
+  const _Encabezado(this.saludo);
+  final String saludo;
+  @override
+  Widget build(BuildContext context) {
+    final miembro = context.watch<Miembro?>();
+    final nombre = miembro?.nombreCompleto.trim() ?? '';
+    final foto = miembro?.fotoUrl;
+    final azul = ColoresAviso.of(context);
+    final equipo = context.watch<Equipo>().nombre;
+    final datos = Row(children: [
+      CircleAvatar(
+          radius: 24,
+          backgroundColor: azul.infoSuave,
+          foregroundColor: azul.infoTexto,
+          foregroundImage: foto == null || foto.isEmpty ? null : NetworkImage(foto),
+          child: Text(nombre.isEmpty ? '?' : nombre.characters.first.toUpperCase())),
+      const SizedBox(width: 12),
+      Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(saludo, style: _secundario(context)),
+        Text(nombre, style: _titulo, maxLines: 2, overflow: TextOverflow.ellipsis)
+      ]))
+    ]);
+    final listo = context.watch<List<Cancion>?>() != null;
+    return StreamBuilder<bool>(
+        stream: context.read<ConectividadService>().watchEnLinea(),
+        builder: (context, snap) {
+          final enLinea = snap.data;
+          final alDia = listo && enLinea == true;
+          final sincronizando = !listo || enLinea == null;
+          final texto = sincronizando
+              ? 'Sincronizando…'
+              : alDia
+                  ? 'Al día'
+                  : 'Sin conexión · offline listo';
+          final c = Theme.of(context).colorScheme;
+          final color = alDia ? azul.exito : c.onSurfaceVariant;
+          final estado = InkWell(
+              borderRadius: BorderRadius.circular(22),
+              onTap: () => showModalBottomSheet<void>(
+                  context: context,
+                  builder: (_) => SafeArea(
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        ListTile(
+                            leading: const Icon(Icons.library_music_outlined),
+                            title: Text(
+                                listo ? 'Repertorio sincronizado' : 'Sincronizando repertorio…')),
+                        ListTile(
+                            leading: Icon(enLinea == true
+                                ? Icons.cloud_done_outlined
+                                : Icons.cloud_off_outlined),
+                            title: Text(enLinea == null
+                                ? 'Comprobando conexión…'
+                                : enLinea
+                                    ? 'En línea'
+                                    : 'Sin conexión'))
+                      ]))),
+              child: SizedBox(
+                  height: 44,
+                  child: Center(
+                      widthFactor: 1,
+                      child: Container(
+                          height: 30,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                              color: alDia ? azul.exitoSuave : c.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(15)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (sincronizando)
+                              SizedBox.square(
+                                  dimension: 14,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: color))
+                            else
+                              Icon(alDia ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+                                  size: 16, color: color),
+                            const SizedBox(width: 5),
+                            Flexible(
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(texto,
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: color))))
+                          ])))));
+          final debajo = !alDia && MediaQuery.sizeOf(context).width < 480;
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [Expanded(child: datos), if (!debajo) estado]),
+            Padding(
+                padding: const EdgeInsets.only(left: 60),
+                child: Text(equipo, style: _secundario(context))),
+            if (debajo) Align(alignment: Alignment.centerRight, child: estado)
+          ]);
+        });
+  }
+}
+
 class _CalendarioDashboard extends StatelessWidget {
   const _CalendarioDashboard();
 
@@ -314,14 +242,13 @@ class _CalendarioDashboard extends StatelessWidget {
                 title: Text(actividad.nombre),
                 subtitle: Text(
                   '${TimeOfDay.fromDateTime(actividad.fecha).format(context)} · '
-                  '${actividad.setlist.length} alabanzas',
+                  '${cantidadAlabanzas(actividad.setlist.length)}',
                 ),
                 onTap: () {
                   Navigator.of(context).pop();
                   Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) =>
-                          DetalleActividadScreen(actividadId: actividad.id),
+                      builder: (_) => DetalleActividadScreen(actividadId: actividad.id),
                     ),
                   );
                 },
@@ -334,242 +261,250 @@ class _CalendarioDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uid = context.read<AutenticacionService>().usuarioActual?.uid;
-    return FutureBuilder<Miembro?>(
-      future: uid == null
-          ? null
-          : context.read<MiembroRepository>().buscarPorUid(uid),
-      builder: (context, snapshotYo) {
-        final esLider =
-            snapshotYo.data?.roles.contains(RolMiembro.lider) ?? false;
-        return StreamBuilder<List<Actividad>>(
-          stream: context.read<Repositorio<Actividad>>().watchAll(),
-          builder: (context, snapshot) {
-            final actividades = snapshot.data ?? const <Actividad>[];
-            final diasConActividad = {
-              for (final a in actividades)
-                DateTime(a.fecha.year, a.fecha.month, a.fecha.day),
-            };
-            return CalendarioMensual(
-              diasConActividad: diasConActividad,
-              onDiaSeleccionado: (dia) =>
-                  _alTocarDia(context, dia, actividades, esLider),
-            );
-          },
-        );
-      },
-    );
+    final actividades = context.watch<List<Actividad>?>() ?? const <Actividad>[];
+    final lider = context.watch<Miembro?>()?.roles.contains(RolMiembro.lider) ?? false;
+    final dias = {for (final a in actividades) DateUtils.dateOnly(a.fecha)};
+    void tocar(DateTime dia) => _alTocarDia(context, dia, actividades, lider);
+    return Column(children: [
+      Row(children: [
+        const Expanded(child: Text('Esta semana', style: _seccion)),
+        TextButton(
+            style: TextButton.styleFrom(foregroundColor: ColoresAviso.of(context).infoTexto),
+            onPressed: () async {
+              final dia = await showModalBottomSheet<DateTime>(
+                  context: context,
+                  isScrollControlled: true,
+                  useSafeArea: true,
+                  builder: (sheet) => SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: CalendarioMensual(
+                          diasConActividad: dias,
+                          onDiaSeleccionado: (dia) => Navigator.pop(sheet, dia))));
+              if (dia != null && context.mounted) tocar(dia);
+            },
+            child: const Text('Ver mes'))
+      ]),
+      TiraSemana(diasConActividad: dias, onDiaSeleccionado: tocar)
+    ]);
   }
 }
 
-/// La próxima Actividad con fecha futura, si hay alguna — no se muestra
-/// nada si no hay ninguna cargada, en vez de simular un estado vacío
-/// falso. Solo lectura: crear/editar actividades vive en la pestaña
-/// Setlists.
 class _TarjetaProximoServicio extends StatelessWidget {
-  const _TarjetaProximoServicio();
-
+  const _TarjetaProximoServicio(this.onModoEnVivo);
+  final VoidCallback onModoEnVivo;
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<Actividad>>(
-      stream: context.read<Repositorio<Actividad>>().watchAll(),
-      builder: (context, snapshot) {
-        final ahora = DateTime.now();
-        final proximas = (snapshot.data ?? const <Actividad>[])
-            .where((a) => a.fecha.isAfter(ahora))
-            .toList()
-          ..sort((a, b) => a.fecha.compareTo(b.fecha));
-        if (proximas.isEmpty) return const SizedBox.shrink();
-        final proxima = proximas.first;
-        final tema = Theme.of(context);
-
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 20),
-          child: Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radio + 4),
-              side: BorderSide(
-                color: tema.colorScheme.primary.withValues(alpha: 0.4),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'PRÓXIMO SERVICIO',
-                    style: tema.textTheme.labelSmall?.copyWith(
-                      color: tema.colorScheme.primary,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${formatearFechaActividad(proxima.fecha)} · '
-                    '${TimeOfDay.fromDateTime(proxima.fecha).format(context)}',
-                    style: tema.textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${proxima.setlist.length} alabanzas',
-                    style: tema.textTheme.bodyMedium
-                        ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 14),
-                  OutlinedButton(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            DetalleActividadScreen(actividadId: proxima.id),
-                      ),
-                    ),
-                    child: const Text('Ver setlist'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
+    final ahora = DateTime.now();
+    final actividades = context.watch<List<Actividad>?>();
+    if (actividades == null) return const LinearProgressIndicator();
+    final proximas = actividades.where((a) => a.fecha.isAfter(ahora)).toList()
+      ..sort((a, b) => a.fecha.compareTo(b.fecha));
+    final proxima = proximas.firstOrNull;
+    final lider = context.watch<Miembro?>()?.roles.contains(RolMiembro.lider) ?? false;
+    final azul = ColoresAviso.of(context);
+    final etiqueta = proxima == null ? null : etiquetaRelativa(proxima.fecha, ahora);
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
+    const alto = Size(0, 44);
+    const margen = EdgeInsets.symmetric(horizontal: 4);
+    return _Tarjeta(
+        radio: 16,
+        Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(
+                    child: Text('PRÓXIMO SERVICIO',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1,
+                            color: azul.infoTexto))),
+                if (etiqueta != null)
+                  Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                          color: azul.infoSuave, borderRadius: BorderRadius.circular(14)),
+                      child: Text(etiqueta,
+                          style: TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w600, color: azul.infoTexto)))
+              ]),
+              const SizedBox(height: 6),
+              if (proxima == null) ...[
+                const Text('No hay servicios programados', style: _seccion),
+                if (lider) ...[
+                  const SizedBox(height: 12),
+                  FilledButton(
+                      onPressed: () => _abrir(context, const AgregarActividadScreen()),
+                      child: const Text('Programar servicio'))
+                ]
+              ] else ...[
+                Text(formatearFechaActividad(proxima.fecha), style: _titulo),
+                const SizedBox(height: 4),
+                Text(
+                    '${TimeOfDay.fromDateTime(proxima.fecha).format(context)} · ${cantidadAlabanzas(proxima.setlist.length)}',
+                    style: _secundario(context)),
+                const SizedBox(height: 12),
+                _VistaSetlist(proxima),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                      child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                              shape: forma,
+                              minimumSize: alto,
+                              padding: margen,
+                              foregroundColor: azul.infoTexto),
+                          onPressed: () =>
+                              _abrir(context, DetalleActividadScreen(actividadId: proxima.id)),
+                          child: const Text('Ver setlist', textAlign: TextAlign.center))),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: FilledButton(
+                          style: FilledButton.styleFrom(
+                              shape: forma, minimumSize: alto, padding: margen),
+                          onPressed: onModoEnVivo,
+                          child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            Icon(Icons.play_arrow_rounded, size: 18),
+                            Flexible(child: Text('Iniciar en vivo', textAlign: TextAlign.center))
+                          ])))
+                ])
+              ]
+            ])));
   }
 }
 
-/// Tarjeta de acceso rápido en la grilla 2x2 de Home. `destacado` marca
-/// "Modo en vivo" con un borde de color en vez de relleno sólido — sigue
-/// siendo una tarjeta más, no un botón primario que compita con Guardar/
-/// Confirmar en el resto de la app.
-class _AccesoCard extends StatelessWidget {
-  const _AccesoCard({
-    required this.icono,
-    required this.etiqueta,
-    required this.onTap,
-    this.destacado = false,
-  });
-
-  final IconData icono;
-  final String etiqueta;
-  final VoidCallback onTap;
-  final bool destacado;
-
+class _VistaSetlist extends StatelessWidget {
+  const _VistaSetlist(this.actividad);
+  final Actividad actividad;
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radio + 4),
-        side: destacado
-            ? BorderSide(color: tema.colorScheme.primary, width: 1.4)
-            : BorderSide.none,
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppTheme.radio + 4),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icono, color: tema.colorScheme.primary),
-              const SizedBox(height: 10),
-              Text(
-                etiqueta,
-                style: tema.textTheme.titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final canciones = {
+      for (final c in context.watch<List<Cancion>?>() ?? const <Cancion>[]) c.id: c
+    };
+    final miembros = {
+      for (final m in context.watch<List<Miembro>?>() ?? const <Miembro>[]) m.id: m.nombre
+    };
+    final entradas = actividad.setlist.toList()..sort((a, b) => a.orden.compareTo(b.orden));
+    final secundario = _secundario(context).copyWith(fontSize: 12);
+    return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12)),
+        child: Column(spacing: 8, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (entradas.isEmpty)
+            Text('Todavía no hay alabanzas en este setlist', style: _secundario(context)),
+          ...entradas.take(3).map((e) {
+            final cancion = canciones[e.cancionId];
+            final nombre = miembros[e.cantanteId];
+            return Row(children: [
+              SizedBox(width: 22, child: Text('${e.orden + 1}', style: secundario)),
+              Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(cancion?.titulo ?? 'Alabanza no disponible',
+                    style: _fila, maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (nombre != null && nombre.isNotEmpty)
+                  Text('Canta $nombre',
+                      style: secundario, maxLines: 1, overflow: TextOverflow.ellipsis)
+              ])),
+              const SizedBox(width: 8),
+              if (cancion != null)
+                Text(transponerTono(cancion.tonoOriginal, e.tonoAsignado),
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: ColoresAviso.of(context).infoTexto))
+            ]);
+          }),
+          if (entradas.length > 3) Text('+${entradas.length - 3} más', style: secundario)
+        ]));
   }
 }
 
-/// Una fila de "Recientes": el avatar circular muestra el tono en vez de
-/// la inicial del título — a un vistazo se ve en qué tono está cada
-/// canción, no solo cuál es.
-class _TarjetaCancionReciente extends StatelessWidget {
-  const _TarjetaCancionReciente({required this.cancion});
-
-  final Cancion cancion;
-
+class _Accesos extends StatelessWidget {
+  const _Accesos();
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: AppTheme.acento.withValues(alpha: 0.16),
-          child: Text(
-            cancion.tonoOriginal,
-            style: TextStyle(
-              color: tema.colorScheme.primary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        title: Text(cancion.titulo),
-        subtitle: Text('Tono: ${cancion.tonoOriginal}'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => DetalleAlabanzaScreen(cancionId: cancion.id),
-          ),
-        ),
-      ),
-    );
+    Widget acceso(IconData icono, String texto, Widget pantalla) => Expanded(
+        child: _Tarjeta(
+            radio: 12,
+            InkWell(
+                onTap: () => _abrir(context, pantalla),
+                child: Container(
+                    constraints: const BoxConstraints(minHeight: 88),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Icon(icono, color: ColoresAviso.of(context).infoTexto),
+                          Text(texto,
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600, height: 1.2))
+                        ])))));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Accesos', style: _seccion),
+      const SizedBox(height: 10),
+      IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+        acceso(Icons.add, 'Agregar alabanza', const AgregarAlabanzaScreen()),
+        acceso(Icons.sticky_note_2_outlined, 'Mis notas', const MisNotasScreen()),
+        acceso(Icons.fitness_center_outlined, 'Ejercicios', const EjerciciosScreen())
+      ]))
+    ]);
   }
 }
 
-/// Puntito de color + texto — mismo lenguaje visual para "sincronizado"
-/// y "en línea" en vez de inventar un estilo por indicador.
-class _IndicadorEstado extends StatelessWidget {
-  const _IndicadorEstado({required this.color, required this.texto});
-
-  final Color color;
-  final String texto;
-
+class _Recientes extends StatelessWidget {
+  const _Recientes(this.onRepertorio);
+  final VoidCallback onRepertorio;
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          margin: const EdgeInsets.only(right: 6),
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        Text(texto, style: tema.textTheme.bodySmall?.copyWith(color: color)),
-      ],
-    );
-  }
-}
-
-/// "En línea" / "Sin conexión" — ver doc de `ConectividadService` para
-/// qué significa exactamente cada estado acá.
-class _IndicadorConectividad extends StatelessWidget {
-  const _IndicadorConectividad();
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return StreamBuilder<bool>(
-      stream: context.read<ConectividadService>().watchEnLinea(),
-      builder: (context, snapshot) {
-        final enLinea = snapshot.data ?? true;
-        return _IndicadorEstado(
-          color: enLinea ? AppTheme.exito : tema.colorScheme.error,
-          texto: enLinea ? 'En línea' : 'Sin conexión',
-        );
-      },
-    );
+    final canciones = context.watch<List<Cancion>?>();
+    final ritmos = {
+      for (final r in context.watch<List<Ritmo>?>() ?? const <Ritmo>[]) r.id: r.nombre
+    };
+    final artistas = {
+      for (final a in context.watch<List<Artista>?>() ?? const <Artista>[]) a.id: a.nombre
+    };
+    final azul = ColoresAviso.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        const Expanded(child: Text('Recientes', style: _seccion)),
+        TextButton(
+            style: TextButton.styleFrom(foregroundColor: ColoresAviso.of(context).infoTexto),
+            onPressed: onRepertorio,
+            child: const Text('Repertorio'))
+      ]),
+      if (canciones == null)
+        const LinearProgressIndicator()
+      else if (canciones.isEmpty)
+        Text('Todavía no cargaste ninguna alabanza.', style: _secundario(context))
+      else
+        _Tarjeta(Column(
+            children: ordenarPorRecientes(canciones).take(3).map((c) {
+          final detalle = [ritmos[c.ritmoId], artistas[c.artistaId]]
+              .whereType<String>()
+              .where((t) => t.trim().isNotEmpty)
+              .join(' · ');
+          return ListTile(
+              minTileHeight: 60,
+              leading: Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration:
+                      BoxDecoration(color: azul.infoSuave, borderRadius: BorderRadius.circular(10)),
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(c.tonoOriginal,
+                          style: TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w800, color: azul.infoTexto)))),
+              title: Text(c.titulo, style: _fila),
+              subtitle: detalle.isEmpty ? null : Text(detalle, style: _secundario(context)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _abrir(context, DetalleAlabanzaScreen(cancionId: c.id)));
+        }).toList()))
+    ]);
   }
 }

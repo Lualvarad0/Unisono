@@ -70,14 +70,15 @@ class _PrincipalShellScreenState extends State<PrincipalShellScreen> {
     // `this` (para cambiar de pestaña a "En vivo" al tocar "Modo en
     // vivo") — el resto de las pantallas sigue siendo `const`.
     final pantallas = [
-      HomeScreen(onModoEnVivo: () => setState(() => _indice = 2)),
+      HomeScreen(
+          onRepertorio: () => setState(() => _indice = 1),
+          onModoEnVivo: () => setState(() => _indice = 2)),
       const RepertorioScreenSinAppBar(),
       const EnVivoScreen(),
       const SetlistsScreen(),
       const PerfilScreen(),
     ];
     return Scaffold(
-      appBar: _indice == 0 ? AppBar(title: const Text('Unísono')) : null,
       body: Column(
         children: [
           const BannerActualizacion(),
@@ -97,23 +98,27 @@ class _PrincipalShellScreenState extends State<PrincipalShellScreen> {
           Expanded(child: SafeArea(child: pantallas[_indice])),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _indice,
-        onDestinationSelected: (i) => setState(() => _indice = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Inicio'),
-          NavigationDestination(
-            icon: Icon(Icons.library_music_outlined),
-            label: 'Repertorio',
-          ),
-          NavigationDestination(icon: Icon(Icons.sensors), label: 'En vivo'),
-          NavigationDestination(
-            icon: Icon(Icons.event_note_outlined),
-            label: 'Setlists',
-          ),
-          NavigationDestination(icon: Icon(Icons.person_outline), label: 'Perfil'),
-        ],
-      ),
+      bottomNavigationBar: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))),
+          child: NavigationBar(
+            selectedIndex: _indice,
+            onDestinationSelected: (i) => setState(() => _indice = i),
+            destinations: const [
+              NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Inicio'),
+              NavigationDestination(
+                icon: Icon(Icons.library_music_outlined),
+                label: 'Repertorio',
+              ),
+              NavigationDestination(icon: Icon(Icons.sensors), label: 'En vivo'),
+              NavigationDestination(
+                icon: Icon(Icons.event_note_outlined),
+                label: 'Setlists',
+              ),
+              NavigationDestination(icon: Icon(Icons.person_outline), label: 'Perfil'),
+            ],
+          )),
     );
   }
 }

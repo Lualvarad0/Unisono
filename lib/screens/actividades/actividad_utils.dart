@@ -24,3 +24,12 @@ String transponerTono(String tonoOriginal, int semitonos) {
   final destino = ((origen + semitonos) % 12 + 12) % 12;
   return escalaCromatica[destino];
 }
+
+String cantidadAlabanzas(int cantidad) => cantidad == 1 ? '1 alabanza' : '$cantidad alabanzas';
+
+/// Cuenta días civiles, independientemente de la hora y del horario de verano.
+String? etiquetaRelativa(DateTime fecha, DateTime hoy) {
+  DateTime civil(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+  final dias = civil(fecha).difference(civil(hoy)).inDays;
+  return switch (dias) { 0 => 'Hoy', 1 => 'Mañana', >= 2 && < 7 => 'En $dias días', _ => null };
+}
