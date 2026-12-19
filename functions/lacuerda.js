@@ -5,17 +5,28 @@
  * los campos que usa `Cancion` (`lib/models/cancion.dart`): título,
  * artista, un tono tentativo y la letra+acordes en formato ChordPro.
  *
- * El sitio rediseñó su HTML en algún momento de 2026 y rompió por
- * completo el parser original (que buscaba `#tH1`/`#t_body>PRE`, ver
- * los fixtures de test); esta versión apunta a la estructura nueva.
+ * El sitio le sirve HTML distinto a cada visitante según el
+ * User-Agent — a un navegador moderno le arma la letra con JS
+ * (`TRAN/main.js` o, en el template `MOVIL`, un bloque
+ * `res.body += '...'`), pero a un cliente no reconocido como
+ * navegador (como el `fetch` de esta función, con su propio
+ * User-Agent) le sigue mandando el HTML "clásico" con todo ya
+ * embebido: título y artista en `<div id=tH1><h1><a>Título</a>
+ * ...</h1><h2><a>Artista</a></h2></div>`, y la letra en
+ * `<div id=t_body><pre>...</pre></div>` (confirmado a mano contra el
+ * sitio real el 2026-12-19, issue de la prueba en vivo del usuario).
+ * Esto YA pasó una vez antes (de ahí el comentario viejo sobre
+ * `rtBody`/`r_head`, que esta versión reemplaza) — si vuelve a
+ * romperse, antes de tocar los regex de nuevo conviene volver a
+ * bajar la página a mano con el mismo User-Agent que usa
+ * `importarCancionLacuerda` (`UnisonoApp/1.0 ...`), porque lo que se
+ * ve en un navegador normal no es lo que recibe esta función.
+ *
  * El HTML de lacuerda.net sigue sin ser un documento bien formado
  * (etiquetas sin comillas) así que en vez de un parser DOM completo
- * se usan regex puntuales sobre las dos zonas que importan: el bloque
- * `<div id=r_head><h1>Título <br><a>Artista</a></h1>...` y el primer
- * `<div class='rtBody'><pre>...</pre></div>` (algunas canciones traen
- * varias versiones/transposiciones en la misma página; se toma la
- * primera — el líder revisa el resultado de todos modos), con cada
- * acorde envuelto en `<A>...</A>`.
+ * se usan regex puntuales sobre esas dos zonas, con cada acorde
+ * envuelto en `<A>...</A>` y cada salto de línea dentro del `<pre>`
+ * marcado además con un `<div></div>` suelto (ruido que se descarta).
  *
  * Formato de la letra en `#t_body`: pares de línea-de-acordes +
  * línea-de-letra, donde la columna de texto en la que aparece cada
@@ -45,31 +56,31 @@ function quitarEtiquetas(fragmento) {
 }
 
 /**
- * El bloque `<div id=r_head>` trae título y artista juntos dentro de un
- * mismo `<h1>`, separados por un `<br>` — ej.
- * `<h1>Renuévame <br><a href="./">Marcos Witt</a></h1>` — a diferencia
- * del formato viejo que los tenía en `<h1>`/`<h2>` separados.
+ * El bloque `<div id=tH1>` trae título y artista en `<h1>`/`<h2>`
+ * separados, cada uno con su propio `<a>` — ej.
+ * `<h1><a href='renuevame'>Renuévame</a> <span .../></h1>
+ * <h2><a href='./'>Marcos Witt</a></h2>`.
  */
 function extraerTituloArtista(html) {
-  const bloque = html.match(/<div id=['"]?r_head['"]?>([\s\S]*?)<\/div>/i);
+  const bloque = html.match(/<div id=['"]?tH1['"]?>([\s\S]*?)<\/div>/i);
   if (!bloque) return { titulo: "", artista: "" };
-  const h1 = bloque[1].match(/<h1>([\s\S]*?)<\/h1>/i);
-  if (!h1) return { titulo: "", artista: "" };
-  const [tituloCrudo, artistaCrudo] = h1[1].split(/<br\s*\/?>/i);
+  const h1 = bloque[1].match(/<h1>[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/i);
+  const h2 = bloque[1].match(/<h2>[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/i);
   const limpiar = (fragmento) => decodificarEntidades(quitarEtiquetas(fragmento ?? "")).trim();
   return {
-    titulo: limpiar(tituloCrudo),
-    artista: limpiar(artistaCrudo),
+    titulo: limpiar(h1?.[1]),
+    artista: limpiar(h2?.[1]),
   };
 }
 
 /**
- * Una canción puede traer varias versiones/transposiciones, cada una en
- * su propio `<div class='rtBody'><pre>...</pre></div>` — se toma la
- * primera que aparece en la página.
+ * La letra+acordes vive en `<div id=t_body><pre>...</pre></div>` —
+ * algunas canciones traen varias versiones/transposiciones en la
+ * misma página, pero son páginas `-N.shtml` separadas (no varios
+ * `t_body` en una sola), así que alcanza con el primero.
  */
 function extraerCuerpoCrudo(html) {
-  const bloque = html.match(/class=['"]?rtBody['"]?>\s*<pre>([\s\S]*?)<\/pre>/i);
+  const bloque = html.match(/<div id=['"]?t_body['"]?[^>]*>\s*<pre>([\s\S]*?)<\/pre>/i);
   return bloque ? bloque[1] : null;
 }
 
@@ -234,7 +245,7 @@ function convertirCuerpoAChordPro(cuerpoCrudo) {
  *   `index.js`).
  */
 function parseLacuerdaHtml(html) {
-  if (typeof html !== "string" || !/class=['"]?rtBody['"]?/i.test(html)) {
+  if (typeof html !== "string" || !/id=['"]?t_body['"]?/i.test(html)) {
     throw new Error("Esa página no tiene el formato de una canción de lacuerda.net.");
   }
   const { titulo, artista } = extraerTituloArtista(html);

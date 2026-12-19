@@ -8,30 +8,27 @@
 <BODY onload="; bidStart();">
 <div id='mHead'><div class='mhTit'>Acordes de Guitarra &raquo; Grupo de Prueba &raquo; Canción de Prueba (Tab)</div></div>
 <div class='mBody'>
-<div id='t_loader' class='rLoader' style='display:none'></div>
-<div id=r_head><H1>Canción de Prueba <br><A href="./">Grupo de Prueba</A></H1><H2>Letras, Acordes y Tabs para Guitarra, Bajo y Ukulele</H2></div>
-<div id=a_cont><div id='rThumbs' class='rThumbs'><ul>
-<li id='liElm1' onclick='tOpen(1)'><div class='rtHead'><div class='rtLabel'><a href='cancion_de_prueba.shtml'>Letra y Acordes</a></div></div>
-<div class='rtBody'><pre>INTRO   (  <A>Sol</A>    <A>Do</A> )   2X
+<div id=tH1><h1><a class=r href='cancion_de_prueba'>Canción de Prueba</a> <span id='tH1span'></span></h1><h2><a href=./>Grupo de Prueba</a></h2></div>
+<div id=tH2><div class='butCmd tClf' onclick='calf(ocod)'></div></div>
+<div id=t_body><PRE><div></div>INTRO   (  <A>Sol</A>    <A>Do</A> )   2X
 
-<A>Sol</A>   <A>Mim</A>      <A>Do</A>
+<div></div><A>Sol</A>   <A>Mim</A>      <A>Do</A>
 Vamos cantando con gozo
-<A>Re</A>          <A>Lam</A>
+<div></div><A>Re</A>          <A>Lam</A>
 Con todo el corazon
 
 
 coro:
-<A>Do</A>          <A>Sol</A>
+<div></div><A>Do</A>          <A>Sol</A>
 Te alabamos oh Senor
-<A>Re</A>            <A>Mim</A>
+<div></div><A>Re</A>            <A>Mim</A>
 Con cantos de alegria
 
 
 Puente:
-<A>Lam</A>
+<div></div><A>Lam</A>
 Gloria a tu nombre
-</pre></div></li>
-</ul></div></div>
+</PRE></div>
 </div>
 </BODY>
 </HTML>
