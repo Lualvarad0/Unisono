@@ -101,9 +101,16 @@ class _Tarjeta extends StatelessWidget {
   }
 }
 
-class _Encabezado extends StatelessWidget {
+class _Encabezado extends StatefulWidget {
   const _Encabezado(this.saludo);
   final String saludo;
+  @override
+  State<_Encabezado> createState() => _EncabezadoState();
+}
+
+class _EncabezadoState extends State<_Encabezado> {
+  late final _enLinea = context.read<ConectividadService>().watchEnLinea();
+
   @override
   Widget build(BuildContext context) {
     final miembro = context.watch<Miembro?>();
@@ -121,22 +128,24 @@ class _Encabezado extends StatelessWidget {
       const SizedBox(width: 12),
       Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(saludo, style: _secundario(context)),
+        Text(widget.saludo, style: _secundario(context)),
         Text(nombre, style: _titulo, maxLines: 2, overflow: TextOverflow.ellipsis)
       ]))
     ]);
     final listo = context.watch<List<Cancion>?>() != null;
     return StreamBuilder<bool>(
-        stream: context.read<ConectividadService>().watchEnLinea(),
+        stream: _enLinea,
         builder: (context, snap) {
           final enLinea = snap.data;
           final alDia = listo && enLinea == true;
-          final sincronizando = !listo || enLinea == null;
-          final texto = sincronizando
-              ? 'Sincronizando…'
-              : alDia
-                  ? 'Al día'
-                  : 'Sin conexión · offline listo';
+          final sincronizando = !snap.hasError && (!listo || enLinea == null);
+          final texto = snap.hasError
+              ? 'Estado no disponible'
+              : sincronizando
+                  ? 'Sincronizando…'
+                  : alDia
+                      ? 'Al día'
+                      : 'Sin conexión · offline listo';
           final c = Theme.of(context).colorScheme;
           final color = alDia ? azul.exito : c.onSurfaceVariant;
           final estado = InkWell(
@@ -153,11 +162,13 @@ class _Encabezado extends StatelessWidget {
                             leading: Icon(enLinea == true
                                 ? Icons.cloud_done_outlined
                                 : Icons.cloud_off_outlined),
-                            title: Text(enLinea == null
-                                ? 'Comprobando conexión…'
-                                : enLinea
-                                    ? 'En línea'
-                                    : 'Sin conexión'))
+                            title: Text(snap.hasError
+                                ? 'No se pudo comprobar la conexión'
+                                : enLinea == null
+                                    ? 'Comprobando conexión…'
+                                    : enLinea
+                                        ? 'En línea'
+                                        : 'Sin conexión'))
                       ]))),
               child: SizedBox(
                   height: 44,
@@ -175,8 +186,14 @@ class _Encabezado extends StatelessWidget {
                                   dimension: 14,
                                   child: CircularProgressIndicator(strokeWidth: 2, color: color))
                             else
-                              Icon(alDia ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
-                                  size: 16, color: color),
+                              Icon(
+                                  snap.hasError
+                                      ? Icons.help_outline
+                                      : alDia
+                                          ? Icons.cloud_done_outlined
+                                          : Icons.cloud_off_outlined,
+                                  size: 16,
+                                  color: color),
                             const SizedBox(width: 5),
                             Flexible(
                                 child: FittedBox(

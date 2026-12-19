@@ -264,7 +264,7 @@ class _AccionFavorita extends StatelessWidget {
         return IconButton(
           icon: Icon(
             esFavorita ? Icons.star_rounded : Icons.star_border_rounded,
-            color: esFavorita ? AppTheme.acento : null,
+            color: esFavorita ? AppTheme.colorAcorde(Theme.of(context).brightness) : null,
           ),
           tooltip: esFavorita ? 'Quitar de favoritas' : 'Marcar favorita',
           onPressed: () => esFavorita
@@ -344,7 +344,7 @@ class _BloqueTono extends StatelessWidget {
             estiloTono: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: tema.colorScheme.primary,
+              color: AppTheme.colorAcorde(tema.brightness),
             ),
           ),
         ],
@@ -702,7 +702,7 @@ class _ChipSeccion extends StatelessWidget {
           child: Text(
             texto,
             style: tema.textTheme.labelMedium?.copyWith(
-              color: activo ? Colors.white : tema.colorScheme.onSurfaceVariant,
+              color: activo ? Colors.white : tema.colorScheme.onSurface,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -1045,7 +1045,7 @@ class _BotonBarraInferior extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: relleno ? tema.colorScheme.primary : tema.colorScheme.surfaceContainer,
+        color: relleno ? tema.colorScheme.primary : tema.brightness == Brightness.dark ? tema.colorScheme.surfaceContainerHighest : tema.colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
