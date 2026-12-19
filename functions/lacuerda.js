@@ -34,10 +34,12 @@
  * letra. Una línea de acordes se reconoce porque, sacando los nombres
  * de acorde, lo que queda es solo espacios/paréntesis/barras — una
  * línea como "INTRO ( Sol Do ) 2X" tiene acordes pero también texto
- * propio, así que no se funde con la letra: queda como comentario.
+ * propio, así que no se funde con la letra: conserva sus marcas y los acordes entre corchetes.
  */
 
-const ENTIDADES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+const ENTIDADES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
+  aacute:"á", eacute:"é", iacute:"í", oacute:"ó", uacute:"ú", ntilde:"ñ", uuml:"ü",
+  Aacute:"Á", Eacute:"É", Iacute:"Í", Oacute:"Ó", Uacute:"Ú", Ntilde:"Ñ", Uuml:"Ü", ndash:"–", mdash:"—" };
 
 function decodificarEntidades(texto) {
   return texto.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (coincidencia, cuerpo) => {
@@ -100,25 +102,37 @@ function extraerAcordes(linea) {
  * los `<A>`) — ver nota de formato arriba.
  */
 function analizarLinea(lineaCruda) {
+  // En <pre> cada tab avanza hasta la próxima columna múltiplo de ocho.
+  function expandir(fragmento, inicio) {
+    let salida = "";
+    for (const c of decodificarEntidades(fragmento)) {
+      salida += c === "\t" ? " ".repeat(8 - (inicio + salida.length) % 8) : c;
+    }
+    return salida;
+  }
+  let progresion = "";
   const acordes = extraerAcordes(lineaCruda);
   let texto = "";
   let huecos = "";
   let cursor = 0;
   const columnas = [];
   for (const coincidencia of acordes) {
-    const previo = decodificarEntidades(lineaCruda.slice(cursor, coincidencia.index));
+    const previo = expandir(lineaCruda.slice(cursor, coincidencia.index), texto.length);
+    progresion += previo;
     texto += previo;
     huecos += previo;
     const nombre = decodificarEntidades(coincidencia[1]).trim();
     if (nombre !== "") columnas.push({ columna: texto.length, acorde: nombre });
     texto += nombre;
+    if (nombre) progresion += "[" + nombre + "]";
     cursor = coincidencia.index + coincidencia[0].length;
   }
-  const resto = decodificarEntidades(lineaCruda.slice(cursor));
+  const resto = expandir(lineaCruda.slice(cursor), texto.length);
+  progresion += resto;
   texto += resto;
   huecos += resto;
-  const soloAcordes = columnas.length > 0 && /^[\s()|.:–-]*$/.test(huecos);
-  return { texto, columnas, soloAcordes };
+  const soloAcordes = columnas.length > 0 && /^\s*$/.test(huecos);
+  return { texto, columnas, soloAcordes, progresion: progresion.trim().replace(/\]\[/g, "] [").replace(/\s+/g, " ") };
 }
 
 /** Inserta `[Acorde]` en `letra` en las columnas de `columnas`, de izquierda a derecha. */
@@ -135,19 +149,22 @@ function fusionarAcordesEnLetra(columnas, letra) {
 }
 
 const ETIQUETAS_SECCION =
-  /^(coro|estribillo|puente|verso\s*\d*|intro(?:ducci[oó]n)?|final|outro|interludio)\s*:?\s*$/i;
+  /^(coro(?:\s+final)?|estribillo|puente|verso|estrofa|intro(?:ducci[oó]n)?|final|outro|interludio|pre[- ]?coro|instrumental|solo|tag)\s*(\d*)\s*:?$/i;
+
+const DIRECTIVAS = { Coro: "chorus", "Pre-coro": "prechorus", Puente: "bridge", Tag: "tag" };
 
 function normalizarEtiqueta(crudo) {
-  const limpio = crudo.replace(/:\s*$/, "").trim().toLowerCase();
-  const numero = limpio.match(/\d+/)?.[0];
-  if (/^(coro|estribillo)/.test(limpio)) return "Coro";
-  if (/^puente/.test(limpio)) return numero ? `Puente ${numero}` : "Puente";
-  if (/^(intro|introducci[oó]n)/.test(limpio)) return "Intro";
-  if (/^final/.test(limpio)) return "Final";
-  if (/^outro/.test(limpio)) return "Outro";
-  if (/^interludio/.test(limpio)) return "Interludio";
-  if (/^verso/.test(limpio)) return numero ? `Verso ${numero}` : "Verso";
-  return crudo.trim();
+  const [, tipo, numero] = crudo.trim().match(ETIQUETAS_SECCION);
+  const clave = tipo.toLowerCase().replace(/[-\s]/g, "");
+  const alias = { estribillo: "Coro", estrofa: "Verso", precoro: "Pre-coro",
+    corofinal: "Coro final", introduccion: "Intro", introducción: "Intro" };
+  const nombre = alias[clave] ?? clave[0].toUpperCase() + clave.slice(1);
+  return numero ? nombre + " " + numero : nombre;
+}
+
+function tituloParte(texto) {
+  const parte = texto.match(/^\s*[-–—=_*]{3,}\s*(.+?)\s*[-–—=_*]{3,}\s*$/);
+  return parte && /[^\s–—=_*-]/.test(parte[1]) ? parte[1].trim().replace(/\s+/g, " ") : null;
 }
 
 /**
@@ -171,19 +188,27 @@ function convertirCuerpoAChordPro(cuerpoCrudo) {
         const siguienteCruda = lineas[i + 1];
         const siguiente = siguienteCruda !== undefined ? analizarLinea(siguienteCruda) : null;
         const siguienteEsLetra =
-          siguiente && siguiente.columnas.length === 0 && siguiente.texto.trim() !== "";
+          siguiente && siguiente.columnas.length === 0 && siguiente.texto.trim() !== "" &&
+          !ETIQUETAS_SECCION.test(siguiente.texto.trim()) && !tituloParte(siguiente.texto);
         if (siguienteEsLetra) {
           unidades.push({ tipo: "texto", texto: fusionarAcordesEnLetra(actual.columnas, siguiente.texto) });
           i++;
           continue;
         }
       }
-      // Tiene acordes pero no se fundió con una línea de letra de abajo
-      // (ej. "INTRO ( Sol Do ) 2X" o una progresión suelta) — se guarda
-      // como comentario en vez de perderse o mezclarse con la letra.
-      if (actual.texto.trim() !== "") {
-        unidades.push({ tipo: "comentario", texto: actual.texto.trim() });
+      // También hay introducciones rotuladas en la misma línea.
+      let progresion = actual.progresion;
+      const prefijo = progresion.split(/[\[(|]/, 1)[0].trim();
+      if (ETIQUETAS_SECCION.test(prefijo)) {
+        unidades.push({ tipo: "etiqueta", nombre: normalizarEtiqueta(prefijo) });
+        progresion = progresion.slice(prefijo.length).trim();
       }
+      unidades.push({ tipo: "texto", texto: progresion });
+      continue;
+    }
+    const parte = tituloParte(actual.texto);
+    if (parte) {
+      unidades.push({ tipo: "parte", nombre: parte });
       continue;
     }
     const comoEtiqueta = actual.texto.trim().match(ETIQUETAS_SECCION);
@@ -202,13 +227,9 @@ function convertirCuerpoAChordPro(cuerpoCrudo) {
   const cerrarBloque = () => {
     const tieneContenido = actualLineas.some((l) => l.texto.trim() !== "");
     if (tieneContenido) {
-      const esCoro = actualEtiqueta && /^coro/i.test(actualEtiqueta);
-      const directiva = esCoro ? "chorus" : "verse";
       const nombre = actualEtiqueta ?? `Verso ${contadorVerso++}`;
-      const cuerpo = actualLineas
-        .map((l) => (l.tipo === "comentario" ? `{comment: ${l.texto}}` : l.texto))
-        .join("\n")
-        .trim();
+      const directiva = DIRECTIVAS[nombre.split(" ")[0]] ?? "verse";
+      const cuerpo = actualLineas.map((l) => l.texto).join("\n").trim();
       bloques.push(`{start_of_${directiva}: ${nombre}}\n${cuerpo}\n{end_of_${directiva}}`);
     }
     actualEtiqueta = null;
@@ -216,13 +237,19 @@ function convertirCuerpoAChordPro(cuerpoCrudo) {
   };
 
   for (const unidad of unidades) {
+    if (unidad.tipo === "parte") {
+      cerrarBloque();
+      bloques.push("{part: " + unidad.nombre + "}");
+      contadorVerso = 1;
+      continue;
+    }
     if (unidad.tipo === "etiqueta") {
       cerrarBloque();
       actualEtiqueta = unidad.nombre;
       continue;
     }
     if (unidad.tipo === "texto" && unidad.texto.trim() === "") {
-      cerrarBloque();
+      if (actualLineas.length) cerrarBloque();
       continue;
     }
     actualLineas.push(unidad);

@@ -53,7 +53,7 @@ class LineaChordProWidget extends StatelessWidget {
     );
 
     if (!mostrarAcordes) {
-      if (linea.soloLetra.trim().isEmpty) return const SizedBox(height: 12);
+      if (linea.esProgresion || linea.soloLetra.trim().isEmpty) return const SizedBox(height: 12);
       return Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: Text(linea.soloLetra, style: estiloLetra),
@@ -68,6 +68,17 @@ class LineaChordProWidget extends StatelessWidget {
       height: 20 / 15,
     );
 
+    if (linea.esProgresion && linea.soloLetra.trim().isNotEmpty) {
+      return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Wrap(spacing: 6, runSpacing: 4, children: [
+            for (final e in linea.elementos)
+              Text(e.texto,
+                  style: e.acorde
+                      ? estiloAcorde
+                      : estiloAcorde.copyWith(color: tema.colorScheme.onSurfaceVariant))
+          ]));
+    }
     final palabras = _armarPalabras();
     final soloAcordes = linea.soloLetra.trim().isEmpty;
 

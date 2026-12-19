@@ -53,7 +53,31 @@ List<BloqueVista> armarBloques(CancionChordPro cancion) {
   final mostradas = <SeccionChordPro>[];
   SeccionChordPro? anterior;
 
-  for (final seccion in cancion.secciones) {
+  String? parte;
+  var verso = 0;
+  final etiquetas = <SeccionChordPro, SeccionChordPro>{};
+  for (final original in cancion.secciones) {
+    if (original.parte != parte) {
+      parte = original.parte;
+      anterior = null;
+      mostradas.clear();
+      etiquetas.clear();
+      verso = 0;
+    }
+    var seccion = original;
+    if (parte != null &&
+        !_esVacia(original) &&
+        (RegExp(r'^Verso(?:\s+\d+)?$', caseSensitive: false).hasMatch(original.etiqueta) ||
+            original.etiqueta.isEmpty)) {
+      seccion = etiquetas.putIfAbsent(
+          original,
+          () => SeccionChordPro(
+              tipo: original.tipo,
+              etiqueta: 'Verso ${++verso}',
+              parte: parte,
+              tonoBase: original.tonoBase,
+              lineas: original.lineas));
+    }
     if (_esVacia(seccion)) {
       bloques.add(BloqueSeccionVacia(seccion));
       continue;
@@ -85,9 +109,8 @@ bool _esVacia(SeccionChordPro seccion) {
 
 bool _esSoloAcordes(SeccionChordPro seccion) {
   if (seccion.lineas.isEmpty) return false;
-  final todasSinLetra = seccion.lineas.every((l) => l.soloLetra.trim().isEmpty);
-  final tieneAcorde =
-      seccion.lineas.any((l) => l.segmentos.any((s) => s.acorde != null));
+  final todasSinLetra = seccion.lineas.every((l) => l.esProgresion || l.soloLetra.trim().isEmpty);
+  final tieneAcorde = seccion.lineas.any((l) => l.segmentos.any((s) => s.acorde != null));
   return todasSinLetra && tieneAcorde;
 }
 

@@ -73,8 +73,53 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
       _ => TipoSeccion.verso,
     };
     setState(() {
-      _secciones.add(_SeccionEditable(tipo: sugerido));
+      _secciones.add(_SeccionEditable(
+          tipo: sugerido, parte: _secciones.lastOrNull?.parte));
     });
+  }
+
+  /// Cambia solo el tramo hasta el próximo título ya existente.
+  void _asignarParte(int indice, String? titulo) {
+    final previa = _secciones[indice].parte;
+    setState(() {
+      for (var i = indice;
+          i < _secciones.length && _secciones[i].parte == previa;
+          i++) {
+        _secciones[i].parte = titulo;
+      }
+    });
+  }
+
+  Future<void> _pedirParte(int indice, {bool editar = false}) async {
+    var titulo = editar ? _secciones[indice].parte! : '';
+    final valor = await showDialog<String>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(builder: (context, actualizar) {
+              void guardar() {
+                final limpio = titulo.trim().replaceAll(RegExp(r'\s+'), ' ');
+                if (limpio.isNotEmpty) Navigator.pop(ctx, limpio);
+              }
+
+              return AlertDialog(
+                  scrollable: true,
+                  title: EncabezadoDialogo(
+                      editar ? 'Editar título' : 'Nueva canción del medley'),
+                  content: TextFormField(
+                      initialValue: titulo,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                          labelText: 'Título de la canción'),
+                      onChanged: (t) => actualizar(() => titulo = t),
+                      onFieldSubmitted: (_) => guardar()),
+                  actions: [
+                    AccionesDialogo(
+                        textoSecundario: 'Cancelar',
+                        onSecundario: () => Navigator.pop(ctx),
+                        textoPrimario: 'Guardar',
+                        onPrimario: titulo.trim().isEmpty ? null : guardar)
+                  ]);
+            }));
+    if (mounted && valor != null) _asignarParte(indice, valor);
   }
 
   void _duplicarSeccion(_SeccionEditable seccion) {
@@ -116,7 +161,7 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
 
   List<String> _usados(Iterable<_SeccionEditable> partes) => [
         for (final s in partes)
-          for (final l in s.lineas) ...l.acordesPorPosicion.values
+          for (final l in s.lineas) ...l.acordes
       ];
   String _efectivo(_SeccionEditable s) {
     for (final parte
@@ -140,6 +185,9 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
         final n = indiceTono(cambio.tono) - indiceTono(origen);
         for (final s in partes) {
           for (final l in s.lineas) {
+            if (l.conCifrado) {
+              l.letraController.text = l.construir().transponer(n).toChordPro();
+            }
             l.acordesPorPosicion
                 .updateAll((i, a) => Acorde.parse(a).transponer(n).toString());
           }
@@ -160,8 +208,13 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
   Map<_SeccionEditable, String> _etiquetas() {
     final conteoPorTipo = <TipoSeccion, int>{};
     final resultado = <_SeccionEditable, String>{};
+    String? parte;
     for (final s in _secciones) {
-      if (s.nombre == 'Intro' || s.nombre == 'Final') {
+      if (s.parte != parte) {
+        parte = s.parte;
+        conteoPorTipo.clear();
+      }
+      if (s.nombre != null && s.tipo == TipoSeccion.verso) {
         resultado[s] = s.nombre!;
         continue;
       }
@@ -187,6 +240,7 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
       secciones.add(
         SeccionChordPro(
           tipo: s.tipo,
+          parte: s.parte,
           etiqueta: etiquetas[s]!,
           lineas: lineas,
           tonoBase: tono.isEmpty ? null : tono,
@@ -223,10 +277,14 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
     if (descartar && mounted) Navigator.of(context).pop();
   }
 
-  List<({int inicio, String palabra})> _palabrasDe(_LineaEditable linea) => [
-        for (final m in RegExp(r'\S+').allMatches(linea.letraController.text))
-          (inicio: m.start, palabra: m.group(0)!),
-      ];
+  List<({int inicio, String palabra})> _palabrasDe(_LineaEditable linea) =>
+      linea.conCifrado
+          ? []
+          : [
+              for (final m
+                  in RegExp(r'\S+').allMatches(linea.letraController.text))
+                (inicio: m.start, palabra: m.group(0)!),
+            ];
   Future<void> _pegarLetra(_SeccionEditable seccion) async {
     final lineas = await showDialog<List<String>>(
       context: context,
@@ -449,6 +507,8 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
 
   Future<void> _menu(_SeccionEditable s, String opcion) async {
     switch (opcion) {
+      case 'Empieza una nueva canción del medley…':
+        await _pedirParte(_secciones.indexOf(s));
       case 'Duplicar':
         _duplicarSeccion(s);
       case 'Quitar':
@@ -477,7 +537,6 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
   Widget _tarjeta(int i, String etiqueta) {
     final s = _secciones[i], c = Theme.of(context).colorScheme;
     return Container(
-        key: ObjectKey(s),
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -521,6 +580,7 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
                 onSelected: (v) => _menu(s, v),
                 itemBuilder: (_) => [
                       for (final v in [
+                        'Empieza una nueva canción del medley…',
                         'Duplicar',
                         'Esta parte cambia de tono…',
                         'Renombrar',
@@ -627,7 +687,35 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
                               child: const Text('+ Agregar sección'))),
                           children: [
                               for (final (i, s) in _secciones.indexed)
-                                _tarjeta(i, etiquetas[s]!)
+                                Column(key: ObjectKey(s), children: [
+                                  if (s.parte != null &&
+                                      (i == 0 ||
+                                          _secciones[i - 1].parte != s.parte))
+                                    Row(children: [
+                                      Expanded(
+                                          child: Text(s.parte!,
+                                              style: const TextStyle(
+                                                  fontSize: 18,
+                                                  fontWeight:
+                                                      FontWeight.w800))),
+                                      IconButton(
+                                          tooltip: 'Editar título',
+                                          onPressed: () =>
+                                              _pedirParte(i, editar: true),
+                                          icon:
+                                              const Icon(Icons.edit_outlined)),
+                                      IconButton(
+                                          tooltip: 'Quitar título',
+                                          onPressed: () => _asignarParte(
+                                              i,
+                                              i == 0
+                                                  ? null
+                                                  : _secciones[i - 1].parte),
+                                          icon: const Icon(
+                                              Icons.remove_circle_outline))
+                                    ]),
+                                  _tarjeta(i, etiquetas[s]!)
+                                ])
                             ])),
               if (_seleccion != null) _barra(usados)
             ]))));
@@ -756,7 +844,19 @@ class _LineaEditable {
 
   /// Los acordes largos pueden solaparse en una grilla de texto; en ese
   /// caso usamos los segmentos para conservar cada posición exacta.
+  /// Mantiene las marcas de compás y repetición de progresiones importadas.
+  bool get conCifrado =>
+      acordesPorPosicion.isEmpty &&
+      RegExp(r'\[[^\]]+\]').hasMatch(letraController.text);
+  Iterable<String> get acordes => conCifrado
+      ? construir()
+          .segmentos
+          .where((s) => s.acorde != null)
+          .map((s) => s.acorde.toString())
+      : acordesPorPosicion.values;
+
   LineaChordPro construir() {
+    if (conCifrado) return ChordProParser.parseLinea(letraController.text);
     final letra = letraController.text;
     final entradas = acordesPorPosicion.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
@@ -793,7 +893,8 @@ class _LineaEditable {
 }
 
 class _SeccionEditable {
-  _SeccionEditable({required this.tipo})
+  String? parte;
+  _SeccionEditable({required this.tipo, this.parte})
       : lineas = [_LineaEditable()],
         tonoController = TextEditingController();
 
@@ -803,6 +904,7 @@ class _SeccionEditable {
     final tipo =
         seccion.tipo == TipoSeccion.otra ? TipoSeccion.verso : seccion.tipo;
     final lineas = seccion.lineas.map((linea) {
+      if (linea.esProgresion) return _LineaEditable(letra: linea.toChordPro());
       final texto = EditorSimpleConversor.desdeLinea(linea);
       final posiciones = <int, String>{};
       var inicio = 0;
@@ -822,6 +924,7 @@ class _SeccionEditable {
     final nombre = seccion.etiqueta.trim();
     return _SeccionEditable._cargada(
         tipo, lineas, TextEditingController(text: seccion.tonoBase ?? ''))
+      ..parte = seccion.parte
       ..nombre = nombre.isEmpty ||
               nombre.replaceFirst(RegExp(r' \d+$'), '').toLowerCase() ==
                   _nombreTipo[tipo]!.toLowerCase()
@@ -846,7 +949,9 @@ class _SeccionEditable {
       original.tipo,
       lineas,
       TextEditingController(text: original.tonoController.text),
-    )..nombre = original.nombre;
+    )
+      ..parte = original.parte
+      ..nombre = original.nombre;
   }
 
   TipoSeccion tipo;

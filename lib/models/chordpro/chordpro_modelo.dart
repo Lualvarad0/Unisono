@@ -42,6 +42,18 @@ class LineaChordPro extends Equatable {
   /// (Paso 5) para mostrar texto grande y legible sin ruido visual.
   String get soloLetra => segmentos.map((s) => s.letra).join();
 
+  /// Una progresión puede incluir compases y marcas de repetición.
+  bool get esProgresion =>
+      segmentos.any((s) => s.acorde != null) &&
+      RegExp(r'^(?:[\s()|.:–-]|x\s*\d+|\d+\s*x)*$', caseSensitive: false).hasMatch(soloLetra);
+
+  Iterable<({String texto, bool acorde})> get elementos sync* {
+    for (final s in segmentos) {
+      if (s.acorde != null) yield (texto: s.acorde.toString(), acorde: true);
+      if (s.letra.trim().isNotEmpty) yield (texto: s.letra.trim(), acorde: false);
+    }
+  }
+
   LineaChordPro transponer(int semitonos) => LineaChordPro(
         segmentos: segmentos.map((s) => s.transponer(semitonos)).toList(),
       );
@@ -73,24 +85,30 @@ class SeccionChordPro extends Equatable {
   /// tono ya se ve en `Cancion.tonoOriginal`.
   final String? tonoBase;
 
+  /// Canción del medley a la que pertenece esta sección.
+  final String? parte;
+
   const SeccionChordPro({
     required this.tipo,
     required this.etiqueta,
     required this.lineas,
     this.tonoBase,
+    this.parte,
   });
 
   SeccionChordPro transponer(int semitonos) => SeccionChordPro(
+        parte: parte,
         tipo: tipo,
         etiqueta: etiqueta,
         lineas: lineas.map((l) => l.transponer(semitonos)).toList(),
         // Se transporta como un acorde (no con la escala de 12 notas nomás)
         // para que tonos menores como "Bm" también se transporten bien.
-        tonoBase: tonoBase == null ? null : Acorde.parse(tonoBase!).transponer(semitonos).toString(),
+        tonoBase:
+            tonoBase == null ? null : Acorde.parse(tonoBase!).transponer(semitonos).toString(),
       );
 
   @override
-  List<Object?> get props => [tipo, etiqueta, lineas, tonoBase];
+  List<Object?> get props => [tipo, etiqueta, lineas, tonoBase, parte];
 }
 
 /// Una canción completa ya parseada: la salida de `ChordProParser.parse`.
@@ -104,6 +122,9 @@ class CancionChordPro extends Equatable {
 
   const CancionChordPro({required this.secciones});
 
+  bool get esMedley => secciones.any((s) => s.parte != null);
+  List<String> get partes => secciones.map((s) => s.parte).whereType<String>().toSet().toList();
+
   CancionChordPro transponer(int semitonos) {
     if (semitonos == 0) return this;
     return CancionChordPro(
@@ -116,7 +137,12 @@ class CancionChordPro extends Equatable {
   /// `Cancion.contenidoChordPro` después de editar el repertorio.
   String toChordPro() {
     final buffer = StringBuffer();
+    String? parte;
     for (final seccion in secciones) {
+      if (seccion.parte != parte) {
+        parte = seccion.parte;
+        buffer.writeln('{part: ${parte ?? ""}}');
+      }
       final inicio = _directivaInicio(seccion.tipo);
       if (inicio != null) buffer.writeln('{$inicio: ${seccion.etiqueta}}');
       if (seccion.tonoBase != null) buffer.writeln('{key: ${seccion.tonoBase}}');

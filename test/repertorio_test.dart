@@ -49,7 +49,7 @@ void main() {
                                 builder: (_) => EditorSimpleScreen(
                                     onTono: (t) => tono = t,
                                     contenidoInicial:
-                                        '{start_of_verse: Verso 1}\n[C]Una [Am]gran [F/A]voz\n{end_of_verse}\n{start_of_chorus: Coro}\n{key: G}\n[G]Luz\n{end_of_chorus}')));
+                                        '{start_of_verse: Verso 1}\n[C]Una [Am]gran [F/A]voz\n{end_of_verse}\n{part: Segunda}\n{start_of_chorus: Coro}\n{key: G}\n[G]Luz\n[C] ([Am] [F/A]) x2\n{end_of_chorus}')));
                       },
                       child: const Text('Abrir'))))));
       Future<void> tocar(String texto) async {
@@ -62,8 +62,13 @@ void main() {
       await tocar('Tono C');
       await tocar('D');
       await tocar(mover ? 'Transponer los acordes' : 'Solo corregir el tono');
+      await tocar('Vista previa');
+      expect(find.text('Segunda'), findsOneWidget);
       await tocar('Listo');
       expect(tono, 'D');
+      expect(resultado, contains('{part: Segunda}'));
+      expect(resultado,
+          contains(mover ? '[D] ([Bm] [G/B]) x2' : '[C] ([Am] [F/A]) x2'));
       expect(
           resultado,
           contains(
