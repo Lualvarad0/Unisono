@@ -1,4 +1,95 @@
 import 'package:app_alabanzas/models/cancion.dart';
+import 'package:app_alabanzas/models/chordpro/chordpro_modelo.dart';
+
+/// Un bloque a dibujar en el cuerpo de la Vista de canción (rediseño Paso
+/// 5), ya resuelta la deduplicación de secciones vacías y repetidas — ver
+/// [armarBloques]. `sealed` para que el widget que arma la pantalla tenga
+/// que cubrir los tres casos con un `switch`.
+sealed class BloqueVista {
+  const BloqueVista();
+}
+
+/// Sección con contenido propio: se dibuja tal cual. [soloAcordes] es
+/// true cuando ninguna de sus líneas tiene letra pero sí al menos un
+/// acorde (típico de una Intro/interludio) — ahí la pantalla muestra los
+/// acordes como fichas en vez de `LineaChordProWidget`.
+class BloqueSeccion extends BloqueVista {
+  const BloqueSeccion(this.seccion, {required this.soloAcordes});
+
+  final SeccionChordPro seccion;
+  final bool soloAcordes;
+}
+
+/// Sección sin letra ni acordes en ninguna línea. No se dibuja ni tiene
+/// chip en el mapa de partes — salvo que el equipo le haya dejado notas,
+/// algo que llega por stream y por eso se decide en el widget, no acá.
+class BloqueSeccionVacia extends BloqueVista {
+  const BloqueSeccionVacia(this.seccion);
+
+  final SeccionChordPro seccion;
+}
+
+/// Repetición de una sección ya mostrada antes (mismo `tipo` + `etiqueta`
+/// + `lineas`): en vez de repetir el contenido, una fila compacta con un
+/// ícono de repetir. [consecutivas] es el total de copias seguidas de la
+/// original que esta fila compacta (≥ 2) cuando la repetición es
+/// inmediata; `null` cuando la repetición aparece más adelante, lejos de
+/// la original ("se muestra donde cae", sin contar cuántas van).
+class BloqueRepeticion extends BloqueVista {
+  const BloqueRepeticion(this.seccion, {this.consecutivas});
+
+  final SeccionChordPro seccion;
+  final int? consecutivas;
+}
+
+/// Arma, en orden, los bloques a dibujar en el cuerpo de la Vista de
+/// canción a partir de las secciones ya parseadas (y, si corresponde, ya
+/// transportadas): oculta las vacías, y reemplaza por una fila compacta
+/// cualquier sección que repita exactamente una ya mostrada antes (mismo
+/// tipo, etiqueta y líneas — comparación por `==` de `Equatable`). Una
+/// misma etiqueta con contenido distinto no cuenta como repetición.
+List<BloqueVista> armarBloques(CancionChordPro cancion) {
+  final bloques = <BloqueVista>[];
+  final mostradas = <SeccionChordPro>[];
+  SeccionChordPro? anterior;
+
+  for (final seccion in cancion.secciones) {
+    if (_esVacia(seccion)) {
+      bloques.add(BloqueSeccionVacia(seccion));
+      continue;
+    }
+
+    if (seccion == anterior) {
+      final ultimo = bloques.last;
+      if (ultimo is BloqueRepeticion && ultimo.consecutivas != null) {
+        bloques[bloques.length - 1] =
+            BloqueRepeticion(seccion, consecutivas: ultimo.consecutivas! + 1);
+      } else {
+        bloques.add(BloqueRepeticion(seccion, consecutivas: 2));
+      }
+    } else if (mostradas.contains(seccion)) {
+      bloques.add(BloqueRepeticion(seccion));
+    } else {
+      bloques.add(BloqueSeccion(seccion, soloAcordes: _esSoloAcordes(seccion)));
+      mostradas.add(seccion);
+    }
+    anterior = seccion;
+  }
+  return bloques;
+}
+
+bool _esVacia(SeccionChordPro seccion) {
+  return seccion.lineas.every((l) => l.soloLetra.trim().isEmpty) &&
+      seccion.lineas.every((l) => l.segmentos.every((s) => s.acorde == null));
+}
+
+bool _esSoloAcordes(SeccionChordPro seccion) {
+  if (seccion.lineas.isEmpty) return false;
+  final todasSinLetra = seccion.lineas.every((l) => l.soloLetra.trim().isEmpty);
+  final tieneAcorde =
+      seccion.lineas.any((l) => l.segmentos.any((s) => s.acorde != null));
+  return todasSinLetra && tieneAcorde;
+}
 
 /// Ordena por `creadaEn` descendente (más nueva primero) — para la
 /// sección RECIENTES de Home. Las que no tienen `creadaEn` (contenido

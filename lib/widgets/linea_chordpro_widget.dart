@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:app_alabanzas/core/theme/app_theme.dart';
 import 'package:app_alabanzas/models/chordpro/chordpro_modelo.dart';
 
 /// Una línea de canción ya parseada, con cada acorde flotando arriba de
@@ -15,9 +16,24 @@ import 'package:app_alabanzas/models/chordpro/chordpro_modelo.dart';
 /// fila de acordes (aunque la suya esté vacía), para que la letra quede
 /// siempre en la misma línea base.
 class LineaChordProWidget extends StatelessWidget {
-  const LineaChordProWidget({super.key, required this.linea});
+  const LineaChordProWidget({
+    super.key,
+    required this.linea,
+    this.mostrarAcordes = true,
+    this.escala = 1.0,
+  });
 
   final LineaChordPro linea;
+
+  /// false = modo "Solo letra" de la Vista de canción: se muestra
+  /// `linea.soloLetra` sin fila de acordes. Por defecto en `true` para no
+  /// cambiar nada en la vista previa de `editor_simple_screen.dart`.
+  final bool mostrarAcordes;
+
+  /// Multiplica el tamaño de letra y acorde — el control "A− A+" de la
+  /// Vista de canción, guardado en `PreferenciasService`. 1.0 = tamaño
+  /// base (letra 18px, acorde 15px).
+  final double escala;
 
   static final RegExp _palabraConEspacios = RegExp(r'\S*\s*');
 
@@ -29,11 +45,27 @@ class LineaChordProWidget extends StatelessWidget {
       return const SizedBox(height: 12);
     }
 
-    final estiloLetra = tema.textTheme.bodyLarge?.copyWith(height: 1.25);
-    final estiloAcorde = tema.textTheme.bodyMedium?.copyWith(
-      color: tema.colorScheme.primary,
+    final estiloLetra = TextStyle(
+      fontFamily: tema.textTheme.bodyLarge?.fontFamily,
+      color: tema.colorScheme.onSurface,
+      fontSize: 18 * escala,
+      height: 26 / 18,
+    );
+
+    if (!mostrarAcordes) {
+      if (linea.soloLetra.trim().isEmpty) return const SizedBox(height: 12);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(linea.soloLetra, style: estiloLetra),
+      );
+    }
+
+    final estiloAcorde = TextStyle(
+      fontFamily: tema.textTheme.bodyMedium?.fontFamily,
+      color: AppTheme.colorAcorde(tema.brightness),
       fontWeight: FontWeight.w700,
-      height: 1.15,
+      fontSize: 15 * escala,
+      height: 20 / 15,
     );
 
     final palabras = _armarPalabras();

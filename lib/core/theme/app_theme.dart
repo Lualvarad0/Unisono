@@ -36,6 +36,28 @@ class AppTheme {
   /// superficie.
   static const exito = Color(0xFF4CAF50);
 
+  /// Color del texto del acorde en `LineaChordProWidget` y en las fichas de
+  /// acorde de una sección de solo acordes (Vista de canción, Paso 5).
+  /// Nunca `acento`/`primary`: en oscuro, `#2F6FED` no llega a 4.5:1 de
+  /// contraste sobre el fondo `#121214`, así que el acorde usa su propio
+  /// azul más claro ahí. En claro el acento sí contrasta bien, pero un
+  /// poco más saturado se distingue mejor de los botones/acciones que ya
+  /// usan `acento`.
+  static const acordeClaro = Color(0xFF1F5BD6);
+  static const acordeOscuro = Color(0xFF7FA8FF);
+
+  /// Fondo de la ficha de acorde (sección de solo acordes) — una versión
+  /// muy clara/oscura del color del acorde, no un gris neutro, para que la
+  /// ficha se lea como "del mismo color que el acorde de adentro".
+  static const fichaAcordeClaro = Color(0xFFEAF0FD);
+  static const fichaAcordeOscuro = Color(0xFF1E2A44);
+
+  static Color colorAcorde(Brightness brightness) =>
+      brightness == Brightness.dark ? acordeOscuro : acordeClaro;
+
+  static Color colorFichaAcorde(Brightness brightness) =>
+      brightness == Brightness.dark ? fichaAcordeOscuro : fichaAcordeClaro;
+
   static ThemeData get dark => _base(Brightness.dark);
   static ThemeData get light => _base(Brightness.light);
 
