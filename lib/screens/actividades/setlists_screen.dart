@@ -242,8 +242,7 @@ class _TarjetaActividad extends StatelessWidget {
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(a.nombre,
                               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                          Text(
-                              '${TimeOfDay.fromDateTime(fecha).format(context)} · ${cantidadAlabanzas(filas.length)}',
+                          Text('${formatearHora(fecha)} · ${cantidadAlabanzas(filas.length)}',
                               style: TextStyle(color: gris, fontSize: 13))
                         ])),
                         if (relativa.isNotEmpty)

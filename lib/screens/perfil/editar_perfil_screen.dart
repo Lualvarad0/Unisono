@@ -1,3 +1,4 @@
+import '../../widgets/selector_cuando.dart';
 import 'package:app_alabanzas/widgets/error_campo.dart';
 import 'package:app_alabanzas/widgets/dialogo_unisono.dart';
 import 'package:flutter/foundation.dart' show setEquals;
@@ -78,13 +79,11 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
   }
 
   Future<void> _elegirFechaNacimiento() async {
-    final elegido = await showDatePicker(
-      context: context,
-      initialDate: _fechaNacimiento ?? DateTime(DateTime.now().year - 25),
-      firstDate: DateTime(1920),
-      lastDate: DateTime.now(),
-    );
-    if (elegido != null) setState(() => _fechaNacimiento = elegido);
+    final elegido = await elegirFecha(context,
+        inicial: _fechaNacimiento ?? DateTime(DateTime.now().year - 25),
+        desde: DateTime(1920),
+        hasta: DateTime.now());
+    if (elegido != null && mounted) setState(() => _fechaNacimiento = elegido);
   }
 
   /// La única ventana flotante de esta pantalla: un aviso puntual, no un
@@ -192,7 +191,7 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
                     Text(
                       _fechaNacimiento == null
                           ? 'Sin definir'
-                          : formatearFechaLarga(_fechaNacimiento!),
+                          : formatearFechaConAnio(_fechaNacimiento!),
                     ),
                     Icon(Icons.cake_outlined, size: 20, color: tema.colorScheme.onSurfaceVariant),
                   ],

@@ -37,7 +37,10 @@ String estructura(CancionChordPro contenido, String? parte) {
 
 Future<AccionRapida?> vistaRapida(
     BuildContext context, Cancion c, List<Ritmo> ritmos, List<Actividad> anteriores,
-    {bool seleccion = false, bool disponible = true, int tono = 0}) async {
+    {bool soloLectura = false,
+    bool seleccion = false,
+    bool disponible = true,
+    int tono = 0}) async {
   final artistas = context.read<Repositorio<Artista>?>();
   final notas = context.read<NotaRepository?>();
   final contenido = ChordProParser.parse(c.contenidoChordPro);
@@ -139,9 +142,13 @@ Future<AccionRapida?> vistaRapida(
                                 }),
                             Wrap(children: [
                               accion('Abrir', 'abrir'),
-                              if (seleccion)
-                                accion('Elegir', 'elegir', activo: disponible)
-                              else ...[accion('Cambiar tono', 'editar'), accion('Quitar', 'quitar')]
+                              if (!soloLectura)
+                                if (seleccion)
+                                  accion('Elegir', 'elegir', activo: disponible)
+                                else ...[
+                                  accion('Cambiar tono', 'editar'),
+                                  accion('Quitar', 'quitar')
+                                ]
                             ])
                           ]))))
         ]);

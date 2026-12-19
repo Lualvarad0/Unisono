@@ -1,3 +1,4 @@
+import '../../widgets/selector_cuando.dart';
 import 'entrada_sheet.dart';
 import '../../core/formato_fecha.dart';
 import '../../core/theme/app_theme.dart';
@@ -54,6 +55,7 @@ typedef _DatosFormulario = ({
   List<Cancion> canciones,
   List<Miembro> miembros,
   List<Ritmo> ritmos,
+  List<Actividad> historial,
   List<Actividad> anteriores,
   List<PlantillaSetlist> plantillas,
   Miembro? yo
@@ -102,6 +104,7 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
       canciones: canciones,
       miembros: miembros,
       ritmos: generos,
+      historial: historial,
       anteriores: anteriores,
       plantillas: opciones,
       yo: yo
@@ -138,19 +141,18 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
 
   void _dia(DateTime d) =>
       setState(() => _fecha = DateTime(d.year, d.month, d.day, _fecha.hour, _fecha.minute));
-  Future<void> _elegirFecha() async {
-    final dia = await showDatePicker(
-        context: context, initialDate: _fecha, firstDate: DateTime(1900), lastDate: DateTime(2200));
-    if (dia != null && mounted) _dia(dia);
-  }
-
-  Future<void> _elegirHora() async {
-    final hora =
-        await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_fecha));
-    if (hora != null && mounted) {
-      setState(() => _fecha = _fecha.copyWith(
-          hour: hora.hour, minute: hora.minute, second: 0, millisecond: 0, microsecond: 0));
-    }
+  Future<void> _cuando({bool hora = false}) async {
+    final datos = await _futuro;
+    if (!mounted) return;
+    final valor = await elegirCuando(context,
+        inicial: _fecha,
+        empezarEnHora: hora,
+        diasConActividad: {
+          for (final a in datos.historial)
+            if (a.id != widget.actividadExistente?.id) DateUtils.dateOnly(a.fecha)
+        },
+        horasFrecuentes: horasFrecuentes(datos.historial));
+    if (mounted && valor != null) setState(() => _fecha = valor);
   }
 
   Future<void> _cerrar() async {
@@ -389,13 +391,13 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
             ficha(hoy, 'Hoy · ${corto(hoy)} ${hoy.day}'),
             ficha(manana, 'Mañana · ${corto(manana)} ${manana.day}'),
             ficha(domingo, dia(domingo)),
-            ActionChip(label: const Text('Otra fecha…'), onPressed: _elegirFecha)
+            ActionChip(label: const Text('Otra fecha…'), onPressed: _cuando)
           ])),
       const SizedBox(height: 12),
       Row(spacing: 8, children: [
         campo('Fecha', '${dia(_fecha)} de ${meses[_fecha.month - 1].substring(0, 3)}.',
-            Icons.calendar_today_outlined, _elegirFecha),
-        campo('Hora', TimeOfDay.fromDateTime(_fecha).format(context), Icons.schedule, _elegirHora)
+            Icons.calendar_today_outlined, _cuando),
+        campo('Hora', formatearHora(_fecha), Icons.schedule, () => _cuando(hora: true))
       ])
     ]);
   }

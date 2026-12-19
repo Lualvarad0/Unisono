@@ -1,3 +1,6 @@
+import 'package:flutter/material.dart';
+import 'package:app_alabanzas/core/formato_fecha.dart';
+import 'package:app_alabanzas/services/chordpro/chordpro_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app_alabanzas/models/actividad.dart';
 import 'package:app_alabanzas/models/bloque_setlist.dart';
@@ -58,5 +61,35 @@ void main() {
     expect(d.entradas.last.enganchadaConSiguiente, isFalse);
     d.enganchar('a', 0);
     expect(d.entradas.first.enganchadaConSiguiente, isFalse);
+  });
+
+  test('Formato de 12 horas incluso al mediodía y medianoche', () {
+    expect(formatearHora(DateTime(2026, 12, 19, 21, 7)), '9:07 PM');
+    expect(formatearHora(DateTime(2026, 12, 20, 2)), '2:00 AM');
+    expect(formatearHora(DateTime(2026)), '12:00 AM');
+    expect(formatearHora(DateTime(2026, 1, 1, 12)), '12:00 PM');
+  });
+  test('Horas frecuentes sin duplicados, por frecuencia y luego cronológicas', () {
+    expect(horasFrecuentes([]), contains(const TimeOfDay(hour: 19, minute: 30)));
+    final lista = [
+      for (final i in [1, 2, 3, 4, 5, 6, 6]) act.copyWith(fecha: DateTime(2026, 1, 1, i))
+    ];
+    expect(horasFrecuentes(lista).map((h) => h.hour), [1, 2, 3, 4, 6]);
+  });
+  test('Un medley cuenta una vez y tres minutos por cada parte', () {
+    const tema = Cancion(
+        id: '1',
+        titulo: 'Medley',
+        tonoOriginal: 'D',
+        contenidoChordPro:
+            '{part: Uno}\n{sov}\n{key: D}\n[D]Hola\n{eov}\n{part: Dos}\n{sov}\n{key: E}\n[E]Luz');
+    final actividad = act
+        .copyWith(fecha: DateTime(2026, 12, 19, 21, 7), setlist: [e, dos.copyWith(cantanteId: '')]);
+    expect(minutosEstimados(actividad, {'1': ChordProParser.parse(tema.contenidoChordPro)}), 10);
+    final texto = textoParaCompartir(actividad, {'1': tema}, {'m': 'David'});
+    expect(texto, contains('Sábado 19 de diciembre · 9:07 PM'));
+    expect(texto, contains('ADORACIÓN\n1. Medley — C (canta David)'));
+    expect(texto, contains('· Uno (C) · Dos (D)'));
+    expect(texto, isNot(contains('FINAL')));
   });
 }

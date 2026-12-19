@@ -1,3 +1,7 @@
+import 'package:flutter/material.dart';
+import '../../models/chordpro/chordpro_modelo.dart';
+import '../../services/chordpro/chordpro_parser.dart';
+import '../../services/chordpro/acorde.dart';
 import 'package:app_alabanzas/models/actividad.dart';
 import 'package:app_alabanzas/models/bloque_setlist.dart';
 import 'package:app_alabanzas/models/cancion.dart';
@@ -11,25 +15,14 @@ const escalaCromatica = [
 ];
 
 /// "Domingo 10 de noviembre" — para tarjetas y encabezados de Actividad.
-/// No usa `intl` a propósito: mantiene el arranque de la app sin un paso
-/// async extra de inicialización de locale (ver `AppAlabanzas` en
-/// `app.dart`, que ya maneja su propio estado de arranque).
-String formatearFechaActividad(DateTime fecha) {
-  final dia = diasSemana[fecha.weekday - 1];
-  final mes = meses[fecha.month - 1];
-  return '${dia[0].toUpperCase()}${dia.substring(1)} ${fecha.day} de $mes';
-}
+String formatearFechaActividad(DateTime fecha) => formatearFechaLarga(fecha);
 
 /// Nota resultante de aplicar `semitonos` de offset a `tonoOriginal` —
 /// misma matemática que el selector de tonalidad en vivo de
 /// `DetalleAlabanzaScreen`, acá para el tono asignado a una entrada de
 /// setlist en vez de un transporte temporal en pantalla.
-String transponerTono(String tonoOriginal, int semitonos) {
-  final origen = escalaCromatica.indexOf(tonoOriginal);
-  if (origen == -1) return tonoOriginal;
-  final destino = ((origen + semitonos) % 12 + 12) % 12;
-  return escalaCromatica[destino];
-}
+String transponerTono(String tonoOriginal, int semitonos) =>
+    Acorde.parse(tonoOriginal).transponer(semitonos).toString();
 
 String cantidadAlabanzas(int cantidad) => cantidad == 1 ? '1 alabanza' : '$cantidad alabanzas';
 
@@ -80,4 +73,59 @@ List<BloqueSetlist> bloquesIniciales(List<Ritmo> ritmos) {
           if (r.nombre.trim().toLowerCase() == nombre.toLowerCase()) r.id
       ])
   ];
+}
+
+List<TimeOfDay> horasFrecuentes(List<Actividad> actividades) {
+  final conteo = <int, int>{};
+  for (final a in actividades) {
+    final n = a.fecha.hour * 60 + a.fecha.minute;
+    conteo[n] = (conteo[n] ?? 0) + 1;
+  }
+  final claves = conteo.keys.toList()
+    ..sort((a, b) {
+      final dif = conteo[b]!.compareTo(conteo[a]!);
+      return dif == 0 ? a.compareTo(b) : dif;
+    });
+  final elegidas = claves.take(5).toSet();
+  if (elegidas.length < 3) {
+    for (final n in [540, 600, 1140, 1170]) {
+      if (elegidas.length < 5) elegidas.add(n);
+    }
+  }
+  return [for (final n in elegidas.toList()..sort()) TimeOfDay(hour: n ~/ 60, minute: n % 60)];
+}
+
+int minutosEstimados(Actividad a, Map<String, CancionChordPro> contenidos) =>
+    ordenPlano(a).fold(0, (total, e) {
+      final c = contenidos[e.cancionId];
+      return total + (c != null && c.esMedley ? 3 * c.partes.length : 4);
+    });
+String tonoParte(CancionChordPro contenido, String parte, Cancion c, int offset) => transponerTono(
+    contenido.secciones.firstWhere((s) => s.parte == parte).tonoBase ?? c.tonoOriginal, offset);
+String textoParaCompartir(
+    Actividad a, Map<String, Cancion> canciones, Map<String, String> nombres) {
+  final lineas = ['🎵 ${a.nombre}', '${formatearFechaLarga(a.fecha)} · ${formatearHora(a.fecha)}'];
+  final entradas = ordenPlano(a);
+  var numero = 0;
+  for (final b in a.bloquesOrdenados) {
+    final grupo = entradas.where((e) => e.bloqueId == b.id);
+    if (grupo.isEmpty) continue;
+    lineas.add('');
+    lineas.add(
+        '${b.nombre.toUpperCase()}${grupo.any((e) => e.enganchadaConSiguiente) ? " (enganchadas)" : ""}');
+    for (final e in grupo) {
+      final c = canciones[e.cancionId];
+      final nombre = nombres[e.cantanteId];
+      final tono = c == null ? '—' : transponerTono(c.tonoOriginal, e.tonoAsignado);
+      lineas.add(
+          '${++numero}. ${c?.titulo ?? "Alabanza no disponible"} — $tono${nombre == null ? "" : " (canta $nombre)"}');
+      if (c == null) continue;
+      final contenido = ChordProParser.parse(c.contenidoChordPro);
+      if (contenido.esMedley) {
+        lineas.add(
+            '   · ${contenido.partes.map((p) => '$p (${tonoParte(contenido, p, c, e.tonoAsignado)})').join(' · ')}');
+      }
+    }
+  }
+  return lineas.join('\n');
 }

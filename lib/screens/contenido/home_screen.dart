@@ -1,3 +1,4 @@
+import '../../core/formato_fecha.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -258,7 +259,7 @@ class _CalendarioDashboard extends StatelessWidget {
                 leading: const Icon(Icons.event_outlined),
                 title: Text(actividad.nombre),
                 subtitle: Text(
-                  '${TimeOfDay.fromDateTime(actividad.fecha).format(context)} · '
+                  '${formatearHora(actividad.fecha)} · '
                   '${cantidadAlabanzas(actividad.setlist.length)}',
                 ),
                 onTap: () {
@@ -358,7 +359,7 @@ class _TarjetaProximoServicio extends StatelessWidget {
                 Text(formatearFechaActividad(proxima.fecha), style: _titulo),
                 const SizedBox(height: 4),
                 Text(
-                    '${TimeOfDay.fromDateTime(proxima.fecha).format(context)} · ${cantidadAlabanzas(proxima.setlist.length)}',
+                    '${formatearHora(proxima.fecha)} · ${cantidadAlabanzas(proxima.setlist.length)}',
                     style: _secundario(context)),
                 const SizedBox(height: 12),
                 _VistaSetlist(proxima),

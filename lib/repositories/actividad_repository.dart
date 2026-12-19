@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:app_alabanzas/core/firestore/equipo_collections.dart';
 import 'package:app_alabanzas/core/firestore/firestore_repository.dart';
 import 'package:app_alabanzas/models/actividad.dart';
@@ -39,5 +40,31 @@ class ActividadRepository extends FirestoreRepository<Actividad> {
       ..remove('cancionActivaId')
       ..remove('seccionActivaIndice');
     return collection.doc(actividad.id).update(datos);
+  }
+
+  Future<void> iniciarServicio(String id, String cancionId) {
+    final ref = collection.doc(id);
+    return collection.firestore.runTransaction<void>((tx) async {
+      final actual = (await tx.get(ref)).data();
+      if (actual == null || actual.enVivo || !actual.setlist.any((e) => e.cancionId == cancionId)) {
+        throw StateError('Servicio actualizado');
+      }
+      tx.update(ref, {'cancionActivaId': cancionId, 'seccionActivaIndice': 0});
+    });
+  }
+
+  /// Evita reemplazar cambios simultáneos de otro miembro al asignar o deshacer.
+  Future<void> cambiarEntradas(Actividad antes, Actividad despues) {
+    final ref = collection.doc(antes.id);
+    return collection.firestore.runTransaction<void>((tx) async {
+      final actual = (await tx.get(ref)).data();
+      if (actual == null ||
+          !listEquals(actual.bloquesOrdenados, antes.bloquesOrdenados) ||
+          !listEquals(actual.entradasOrdenadas, antes.entradasOrdenadas)) {
+        throw StateError('El setlist cambió');
+      }
+      final mapa = despues.toMap();
+      tx.update(ref, {'bloques': mapa['bloques'], 'setlist': mapa['setlist']});
+    });
   }
 }
