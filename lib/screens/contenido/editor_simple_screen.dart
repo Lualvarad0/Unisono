@@ -5,52 +5,31 @@ import 'package:flutter/material.dart';
 import 'package:app_alabanzas/models/chordpro/chordpro_modelo.dart';
 import 'package:app_alabanzas/services/chordpro/chordpro_parser.dart';
 import 'package:app_alabanzas/services/chordpro/editor_simple.dart';
-import 'package:app_alabanzas/widgets/linea_chordpro_widget.dart';
+import '../../services/chordpro/acorde.dart';
+import '../../services/chordpro/paleta_acordes.dart';
+import '../../core/theme/app_theme.dart';
+import 'detalle_alabanza_screen.dart';
+import 'controles_alabanza.dart';
 
-/// Nombre para mostrar en el selector de tipo. La etiqueta final de cada
-/// sección (la que se guarda) no se escribe a mano — ver
-/// `_EditorSimpleScreenState._etiquetas`.
 const _nombreTipo = {
   TipoSeccion.verso: 'Verso',
-  TipoSeccion.preCoro: 'Pre-Coro',
+  TipoSeccion.preCoro: 'Pre-coro',
   TipoSeccion.coro: 'Coro',
   TipoSeccion.puente: 'Puente',
   TipoSeccion.tag: 'Tag',
   TipoSeccion.otra: 'Verso',
 };
 
-/// Pantalla 10 (rediseñada otra vez, Paso de pulido): se escribe la letra
-/// de cada línea y los acordes se ubican tocando arriba de la palabra que
-/// corresponde — nada de dos cajas de texto paralelas para alinear a
-/// mano por espacios. Igual que cualquiera escribiría una hoja de
-/// acordes:
-///
-/// ```
-///     G       D
-/// Toda la tierra se inclina
-/// ```
-///
-/// pero acá el acorde se toca y se escribe en un diálogo chico, no se
-/// cuentan espacios. Acepta cifrado americano (C, D, Em) o español (Do,
-/// Re, Mim) — `Acorde.parse` reconoce los dos.
-///
-/// Tres cosas que antes hacían esto lento y pedían volver a esta pantalla
-/// se resolvieron acá:
-/// - "Agregar sección" ya no abre un selector aparte — agrega la tarjeta
-///   directo (el tipo se cambia ahí mismo) — ver `_agregarSeccion`.
-/// - Cada línea se puede escribir de a una, pero también se puede pegar
-///   un bloque entero de letra de un tirón — ver `_DialogoPegarLetra`.
-/// - Los acordes de una misma línea se cargan sin cerrar el diálogo:
-///   tocás la primera palabra y de ahí navegás con ‹ › o el "Siguiente"
-///   del teclado — ver `_DialogoAcordesLinea`.
-///
-/// Devuelve el texto ChordPro final por `Navigator.pop<String>`, igual
-/// que el editor anterior — el resto de la app no sabe ni le importa
-/// cómo se cargó la canción.
 class EditorSimpleScreen extends StatefulWidget {
-  const EditorSimpleScreen({super.key, this.contenidoInicial = ''});
+  const EditorSimpleScreen(
+      {super.key,
+      this.contenidoInicial = '',
+      this.tonoInicial = 'C',
+      this.onTono});
 
   final String contenidoInicial;
+  final String tonoInicial;
+  final ValueChanged<String>? onTono;
 
   @override
   State<EditorSimpleScreen> createState() => _EditorSimpleScreenState();
@@ -94,7 +73,8 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
       _ => TipoSeccion.verso,
     };
     setState(() {
-      _secciones.add(_SeccionEditable(tipo: sugerido, parte: _secciones.lastOrNull?.parte));
+      _secciones.add(_SeccionEditable(
+          tipo: sugerido, parte: _secciones.lastOrNull?.parte));
     });
   }
 
@@ -102,7 +82,9 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
   void _asignarParte(int indice, String? titulo) {
     final previa = _secciones[indice].parte;
     setState(() {
-      for (var i = indice; i < _secciones.length && _secciones[i].parte == previa; i++) {
+      for (var i = indice;
+          i < _secciones.length && _secciones[i].parte == previa;
+          i++) {
         _secciones[i].parte = titulo;
       }
     });
@@ -120,11 +102,13 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
 
               return AlertDialog(
                   scrollable: true,
-                  title: EncabezadoDialogo(editar ? 'Editar título' : 'Nueva canción del medley'),
+                  title: EncabezadoDialogo(
+                      editar ? 'Editar título' : 'Nueva canción del medley'),
                   content: TextFormField(
                       initialValue: titulo,
                       autofocus: true,
-                      decoration: const InputDecoration(labelText: 'Título de la canción'),
+                      decoration: const InputDecoration(
+                          labelText: 'Título de la canción'),
                       onChanged: (t) => actualizar(() => titulo = t),
                       onFieldSubmitted: (_) => guardar()),
                   actions: [
@@ -147,6 +131,7 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
 
   void _quitarSeccion(_SeccionEditable seccion) {
     setState(() {
+      _cerrar();
       seccion.dispose();
       _secciones.remove(seccion);
     });
@@ -162,24 +147,80 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
     });
   }
 
-  /// Conserva nombres importados como Intro y reinicia el conteo en cada parte.
+  late String _tono = widget.tonoInicial;
+  bool _previa = false;
+
+  final _ignorados = <String>{};
+  _LineaEditable? _seleccion;
+  _LineaEditable? _editando;
+  int _indice = 0;
+  void _cerrar() {
+    _seleccion = null;
+    _editando = null;
+  }
+
+  List<String> _usados(Iterable<_SeccionEditable> partes) => [
+        for (final s in partes)
+          for (final l in s.lineas) ...l.acordes
+      ];
+  String _efectivo(_SeccionEditable s) {
+    for (final parte
+        in _secciones.take(_secciones.indexOf(s) + 1).toList().reversed) {
+      if (parte.tonoController.text.isNotEmpty) {
+        return parte.tonoController.text;
+      }
+    }
+    return _tono;
+  }
+
+  Future<void> _cambiar({_SeccionEditable? parte, String? sugerido}) async {
+    final origen = parte == null ? _tono : _efectivo(parte);
+    final partes = parte == null ? _secciones : [parte];
+    final cambio = await elegirCambio(
+        context, origen, _usados(partes).isNotEmpty,
+        sugerido: sugerido);
+    if (!mounted || cambio == null) return;
+    setState(() {
+      if (cambio.transponer) {
+        final n = indiceTono(cambio.tono) - indiceTono(origen);
+        for (final s in partes) {
+          for (final l in s.lineas) {
+            if (l.conCifrado) {
+              l.letraController.text = l.construir().transponer(n).toChordPro();
+            }
+            l.acordesPorPosicion
+                .updateAll((i, a) => Acorde.parse(a).transponer(n).toString());
+          }
+          if (s.tonoController.text.isNotEmpty) {
+            s.tonoController.text =
+                Acorde.parse(s.tonoController.text).transponer(n).toString();
+          }
+        }
+      }
+      if (parte == null) {
+        _tono = cambio.tono;
+      } else {
+        parte.tonoController.text = cambio.tono;
+      }
+    });
+  }
+
   Map<_SeccionEditable, String> _etiquetas() {
     final conteoPorTipo = <TipoSeccion, int>{};
     final resultado = <_SeccionEditable, String>{};
     String? parte;
     for (final s in _secciones) {
       if (s.parte != parte) {
-        conteoPorTipo.clear();
         parte = s.parte;
+        conteoPorTipo.clear();
       }
-      if (s.nombreImportado != null && s.tipo == TipoSeccion.verso) {
-        resultado[s] = s.nombreImportado!;
+      if (s.nombre != null && s.tipo == TipoSeccion.verso) {
+        resultado[s] = s.nombre!;
         continue;
       }
       final ocurrencia = (conteoPorTipo[s.tipo] ?? 0) + 1;
       conteoPorTipo[s.tipo] = ocurrencia;
-      resultado[s] = s.nombreImportado ??
-          (ocurrencia == 1 ? _nombreTipo[s.tipo]! : '${_nombreTipo[s.tipo]} $ocurrencia');
+      resultado[s] = s.nombre ?? '${_nombreTipo[s.tipo]} $ocurrencia';
     }
     return resultado;
   }
@@ -189,14 +230,10 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
     final secciones = <SeccionChordPro>[];
     for (final s in _secciones) {
       final lineas = s.lineas
-          .where((l) => l.acordesPorPosicion.isNotEmpty || l.letraController.text.trim().isNotEmpty)
-          .map((l) =>
-              l.acordesPorPosicion.isEmpty && RegExp(r'\[[^\]]+\]').hasMatch(l.letraController.text)
-                  ? ChordProParser.parseLinea(l.letraController.text)
-                  : EditorSimpleConversor.aLinea(
-                      _lineaAcordesDesdePosiciones(l.acordesPorPosicion),
-                      l.letraController.text,
-                    ))
+          .where((l) =>
+              l.acordesPorPosicion.isNotEmpty ||
+              l.letraController.text.trim().isNotEmpty)
+          .map((l) => l.construir())
           .toList();
       if (lineas.isEmpty) continue;
       final tono = s.tonoController.text.trim();
@@ -214,6 +251,7 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
   }
 
   void _confirmar() {
+    widget.onTono?.call(_tono);
     Navigator.of(context).pop(_construir().toChordPro());
   }
 
@@ -224,7 +262,8 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
   /// escribió era con un solo toque de más: no había forma de volver
   /// atrás por error y darse cuenta.
   Future<void> _confirmarSalirSinGuardar() async {
-    if (_construir().toChordPro() == widget.contenidoInicial) {
+    if (_tono == widget.tonoInicial &&
+        _construir().toChordPro() == widget.contenidoInicial) {
       Navigator.of(context).pop();
       return;
     }
@@ -238,231 +277,20 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
     if (descartar && mounted) Navigator.of(context).pop();
   }
 
-  /// Encadena el diálogo de acordes a la próxima línea con palabras (de
-  /// esta sección o, si ya no quedan, de la siguiente) cuando se termina
-  /// de cargar la última palabra de una línea — en vez de tener que
-  /// volver a tocar cada palabra de cada línea a mano para una canción
-  /// completa. `saltarLineasVacias` solo es true en el avance automático:
-  /// un toque directo sobre "Acorde (línea instrumental)" siempre abre su
-  /// diálogo, nunca se saltea.
-  Future<void> _abrirAcordesEn(
-    int indiceSeccion,
-    int indiceLinea,
-    int indicePalabraInicial, {
-    bool saltarLineasVacias = false,
-  }) async {
-    if (indiceSeccion >= _secciones.length) return;
-    final seccion = _secciones[indiceSeccion];
-    if (indiceLinea >= seccion.lineas.length) {
-      await _abrirAcordesEn(indiceSeccion + 1, 0, 0, saltarLineasVacias: true);
-      return;
-    }
-    final linea = seccion.lineas[indiceLinea];
-    final palabras = _palabrasDe(linea);
-    if (palabras.isEmpty) {
-      if (saltarLineasVacias && linea.letraController.text.trim().isEmpty) {
-        await _abrirAcordesEn(indiceSeccion, indiceLinea + 1, 0, saltarLineasVacias: true);
-        return;
-      }
-      final resultado = await showDialog<String>(
-        context: context,
-        builder: (_) => _DialogoAcordeSuelto(valorInicial: linea.acordesPorPosicion[0]),
-      );
-      if (resultado == null) return;
-      setState(() {
-        if (resultado.isEmpty) {
-          linea.acordesPorPosicion.remove(0);
-        } else {
-          linea.acordesPorPosicion[0] = resultado;
-        }
-      });
-      return;
-    }
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _DialogoAcordesLinea(
-        palabras: palabras,
-        indiceInicial: indicePalabraInicial.clamp(0, palabras.length - 1),
-        acordesPorPosicion: linea.acordesPorPosicion,
-        onCambiar: () => setState(() {}),
-        onContinuar: () =>
-            _abrirAcordesEn(indiceSeccion, indiceLinea + 1, 0, saltarLineasVacias: true),
-      ),
-    );
-  }
-
-  List<({int inicio, String palabra})> _palabrasDe(_LineaEditable linea) => [
-        for (final m in RegExp(r'\S+').allMatches(linea.letraController.text))
-          (inicio: m.start, palabra: m.group(0)!),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final vistaPrevia = _construir();
-    final etiquetas = _etiquetas();
-
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        _confirmarSalirSinGuardar();
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Letra y acordes'),
-          actions: [
-            TextButton(onPressed: _confirmar, child: const Text('Listo')),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            Text(
-              'Escribe (o pega) la letra y toca arriba de una palabra para '
-              'ponerle un acorde.',
-              style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 16),
-            ReorderableListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _secciones.length,
-              onReorderItem: _reordenarSecciones,
-              itemBuilder: (context, i) {
-                final seccion = _secciones[i];
-                final primera =
-                    seccion.parte != null && (i == 0 || _secciones[i - 1].parte != seccion.parte);
-                return Column(key: ObjectKey(seccion), children: [
-                  if (primera)
-                    Row(children: [
-                      Expanded(
-                          child: Text(seccion.parte!,
-                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-                      IconButton(
-                          tooltip: 'Editar título',
-                          onPressed: () => _pedirParte(i, editar: true),
-                          icon: const Icon(Icons.edit_outlined)),
-                      IconButton(
-                          tooltip: 'Quitar título',
-                          onPressed: () =>
-                              _asignarParte(i, i == 0 ? null : _secciones[i - 1].parte),
-                          icon: const Icon(Icons.remove_circle_outline))
-                    ]),
-                  _SeccionEditor(
-                    onParte: () => _pedirParte(i),
-                    indice: i,
-                    seccion: seccion,
-                    etiqueta: etiquetas[seccion]!,
-                    onCambiar: () => setState(() {}),
-                    onAbrirAcordes: _abrirAcordesEn,
-                    onDuplicar: () => _duplicarSeccion(seccion),
-                    onQuitar: _secciones.length > 1 ? () => _quitarSeccion(seccion) : null,
-                  )
-                ]);
-              },
-            ),
-            OutlinedButton.icon(
-              onPressed: _agregarSeccion,
-              icon: const Icon(Icons.add),
-              label: const Text('Agregar sección'),
-            ),
-            if (vistaPrevia.secciones.isNotEmpty) ...[
-              const Divider(height: 40),
-              Text(
-                'VISTA PREVIA',
-                style:
-                    tema.textTheme.labelLarge?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 12),
-              for (final seccion in vistaPrevia.secciones) ...[
-                Row(
-                  children: [
-                    Text(
-                      seccion.etiqueta.toUpperCase(),
-                      style: tema.textTheme.labelLarge?.copyWith(
-                        color: tema.colorScheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (seccion.tonoBase != null) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        'Tono ${seccion.tonoBase}',
-                        style: tema.textTheme.labelMedium
-                            ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ],
-                ),
-                for (final linea in seccion.lineas) LineaChordProWidget(linea: linea),
-                const SizedBox(height: 12),
-              ],
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Arma la misma "línea de acordes alineada por espacios" que ya sabía
-/// leer `EditorSimpleConversor.aLinea` — así la construcción del
-/// `LineaChordPro` final sigue siendo ese único camino ya probado
-/// (`editor_simple_test.dart`), en vez de reimplementar la lógica de
-/// segmentos acá con las posiciones tocadas en pantalla.
-String _lineaAcordesDesdePosiciones(Map<int, String> posiciones) {
-  final entradas = posiciones.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
-  final buffer = StringBuffer();
-  for (final entrada in entradas) {
-    while (buffer.length < entrada.key) {
-      buffer.write(' ');
-    }
-    buffer.write(entrada.value);
-  }
-  return buffer.toString();
-}
-
-class _SeccionEditor extends StatelessWidget {
-  const _SeccionEditor({
-    required this.indice,
-    required this.seccion,
-    required this.etiqueta,
-    required this.onCambiar,
-    required this.onAbrirAcordes,
-    required this.onDuplicar,
-    required this.onParte,
-    required this.onQuitar,
-  });
-
-  /// Posición real dentro de `ReorderableListView` — el handle de
-  /// arrastre lo necesita para saber qué ítem está moviendo, y también es
-  /// el índice de sección que se le pasa a `onAbrirAcordes` para que el
-  /// encadenado entre líneas (ver `_EditorSimpleScreenState._abrirAcordesEn`)
-  /// sepa a qué sección volver.
-  final int indice;
-  final _SeccionEditable seccion;
-
-  /// Se calcula sola a partir del tipo — ver
-  /// `_EditorSimpleScreenState._etiquetas`. Es de solo lectura acá, no
-  /// hay campo para escribirla a mano.
-  final String etiqueta;
-  final VoidCallback onCambiar;
-
-  /// (índice de sección, índice de línea, índice de palabra) — vive en
-  /// `_EditorSimpleScreenState` porque ahí es donde se puede encadenar
-  /// hacia la sección siguiente al terminar la última línea de esta.
-  final void Function(int indiceSeccion, int indiceLinea, int indicePalabra) onAbrirAcordes;
-  final VoidCallback onDuplicar, onParte;
-  final VoidCallback? onQuitar;
-
-  Future<void> _pegarLetra(BuildContext context) async {
+  List<({int inicio, String palabra})> _palabrasDe(_LineaEditable linea) =>
+      linea.conCifrado
+          ? []
+          : [
+              for (final m
+                  in RegExp(r'\S+').allMatches(linea.letraController.text))
+                (inicio: m.start, palabra: m.group(0)!),
+            ];
+  Future<void> _pegarLetra(_SeccionEditable seccion) async {
     final lineas = await showDialog<List<String>>(
       context: context,
       builder: (_) => const _DialogoPegarLetra(),
     );
-    if (lineas == null || lineas.isEmpty) return;
+    if (!mounted || lineas == null || lineas.isEmpty) return;
     // Si la sección todavía está vacía (el placeholder inicial sin tocar),
     // el bloque pegado la reemplaza en vez de sumarse después — si no,
     // cualquiera que pegue como primer paso terminaría con una línea en
@@ -477,145 +305,423 @@ class _SeccionEditor extends StatelessWidget {
     for (final linea in lineas) {
       seccion.lineas.add(_LineaEditable(letra: linea));
     }
-    onCambiar();
+    setState(_cerrar);
+  }
+
+  Future<String?> _otro([String? actual]) => showDialog<String>(
+      context: context,
+      builder: (_) => _DialogoAcordeSuelto(valorInicial: actual));
+
+  void _seleccionar(_LineaEditable l, int i) {
+    setState(() {
+      _editando = null;
+      _seleccion = l;
+      _indice = i;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = l.clave.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx,
+            alignment: .45, duration: const Duration(milliseconds: 180));
+      }
+    });
+  }
+
+  Widget _barra(List<String> usados) {
+    final l = _seleccion!;
+    final s = _secciones.firstWhere((s) => s.lineas.contains(l));
+    final palabras = _palabrasDe(l);
+    final p = palabras[_indice];
+    final actual = l.acordesPorPosicion[p.inicio];
+    final tono = _efectivo(s);
+    final c = Theme.of(context).colorScheme;
+    void avanzar([String? acorde]) {
+      if (acorde != null) l.acordesPorPosicion[p.inicio] = acorde;
+      if (_indice + 1 < palabras.length) {
+        _seleccionar(l, _indice + 1);
+        return;
+      }
+      for (final siguiente in s.lineas.skip(s.lineas.indexOf(l) + 1)) {
+        if (_palabrasDe(siguiente).isNotEmpty) {
+          _seleccionar(siguiente, 0);
+          return;
+        }
+      }
+      setState(_cerrar);
+    }
+
+    return Material(
+        elevation: 8,
+        color: c.surface,
+        child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: c.outlineVariant))),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                Expanded(
+                    child: Text('Acorde para «${p.palabra}»',
+                        overflow: TextOverflow.ellipsis)),
+                ficha(
+                    'Tono $tono',
+                    false,
+                    () => _cambiar(
+                        parte: s.tonoController.text.isNotEmpty || tono != _tono
+                            ? s
+                            : null)),
+                IconButton(
+                    onPressed: () => setState(_cerrar),
+                    icon: const Icon(Icons.close))
+              ]),
+              SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: [
+                    for (final a in paletaPara(tono: tono, usados: usados))
+                      Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(52, 44),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10)),
+                                  backgroundColor:
+                                      a == actual ? c.primary : null,
+                                  foregroundColor: a == actual
+                                      ? Colors.white
+                                      : AppTheme.colorAcorde(
+                                          Theme.of(context).brightness)),
+                              onPressed: () => avanzar(a),
+                              child: Text(a,
+                                  style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800))))
+                  ])),
+              Wrap(alignment: WrapAlignment.spaceBetween, children: [
+                TextButton(
+                    onPressed: () async {
+                      final a = await _otro(actual);
+                      if (mounted && a != null) avanzar(a);
+                    },
+                    child: const Text('Otro acorde…')),
+                TextButton(
+                    onPressed: actual == null
+                        ? null
+                        : () => setState(
+                            () => l.acordesPorPosicion.remove(p.inicio)),
+                    child: const Text('Quitar')),
+                TextButton(
+                    onPressed: () => avanzar(),
+                    child: const Text('Siguiente →'))
+              ])
+            ])));
+  }
+
+  Widget _linea(_SeccionEditable s, _LineaEditable l) {
+    final tema = Theme.of(context), c = tema.colorScheme;
+    final palabras = _palabrasDe(l);
+    final texto =
+        _editando == l || palabras.isEmpty && l.acordesPorPosicion.isEmpty;
+    void terminar() {
+      if (mounted && _editando == l) setState(() => _editando = null);
+    }
+
+    void editar() => setState(() {
+          _seleccion = null;
+          _editando = l;
+        });
+    return Row(key: l.clave, children: [
+      Expanded(
+          child: texto
+              ? Focus(
+                  onFocusChange: (f) {
+                    if (!f) terminar();
+                  },
+                  child: TextField(
+                      controller: l.letraController,
+                      autofocus: l == _editando,
+                      onTap: editar,
+                      onSubmitted: (_) => terminar(),
+                      decoration:
+                          const InputDecoration(hintText: 'Escribe una línea')))
+              : Wrap(crossAxisAlignment: WrapCrossAlignment.end, children: [
+                  if (palabras.isEmpty)
+                    for (final e in l.acordesPorPosicion.entries)
+                      TextButton(
+                          onPressed: () async {
+                            final a = await _otro(e.value);
+                            if (mounted && a != null) {
+                              setState(() => l.acordesPorPosicion[e.key] = a);
+                            }
+                          },
+                          child: Text(e.value)),
+                  for (final (i, p) in palabras.indexed)
+                    Builder(builder: (ctx) {
+                      final activa = _seleccion == l && _indice == i;
+                      return InkWell(
+                          onTap: () => _seleccionar(l, i),
+                          child: Container(
+                              constraints: const BoxConstraints(
+                                  minWidth: 44, minHeight: 44),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 3),
+                              decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                      width: 2,
+                                      color: activa
+                                          ? c.primary
+                                          : Colors.transparent),
+                                  color: activa
+                                      ? c.primary.withValues(alpha: .1)
+                                      : null),
+                              child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(l.acordesPorPosicion[p.inicio] ?? '',
+                                        style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.colorAcorde(
+                                                tema.brightness))),
+                                    Text(p.palabra,
+                                        style: const TextStyle(fontSize: 17))
+                                  ])));
+                    })
+                ])),
+      if (!texto && palabras.isNotEmpty)
+        IconButton(
+            onPressed: editar, icon: const Icon(Icons.edit_outlined, size: 18)),
+      IconButton(
+          tooltip: 'Quitar línea',
+          onPressed: () => setState(() {
+                _cerrar();
+                s.lineas.remove(l);
+                l.dispose();
+              }),
+          icon: const Icon(Icons.remove_circle_outline, size: 18))
+    ]);
+  }
+
+  Future<void> _menu(_SeccionEditable s, String opcion) async {
+    switch (opcion) {
+      case 'Empieza una nueva canción del medley…':
+        await _pedirParte(_secciones.indexOf(s));
+      case 'Duplicar':
+        _duplicarSeccion(s);
+      case 'Quitar':
+        _quitarSeccion(s);
+      case 'Esta parte cambia de tono…':
+        await _cambiar(parte: s);
+      case 'Renombrar':
+        var nombre = s.nombre ?? _etiquetas()[s]!;
+        final valor = await showDialog<String>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+                    title: const Text('Renombrar'),
+                    content: TextFormField(
+                        initialValue: nombre, onChanged: (t) => nombre = t),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx, nombre.trim()),
+                          child: const Text('Listo'))
+                    ]));
+        if (valor != null && mounted) {
+          setState(() => s.nombre = valor.isEmpty ? null : valor);
+        }
+    }
+  }
+
+  Widget _tarjeta(int i, String etiqueta) {
+    final s = _secciones[i], c = Theme.of(context).colorScheme;
+    return Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+            color: c.surface,
+            border: Border.all(color: c.outlineVariant),
+            borderRadius: BorderRadius.circular(14)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            ReorderableDragStartListener(
+                index: i,
+                child: const SizedBox.square(
+                    dimension: 44, child: Icon(Icons.drag_indicator))),
+            Expanded(
+                child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: [
+                      for (final t in [
+                        'Verso',
+                        'Coro',
+                        'Pre-coro',
+                        'Puente',
+                        'Intro',
+                        'Tag',
+                        'Final'
+                      ])
+                        ficha(
+                            t,
+                            (s.nombre == 'Intro' || s.nombre == 'Final'
+                                    ? s.nombre
+                                    : _nombreTipo[s.tipo]) ==
+                                t,
+                            () => setState(() {
+                                  final tipo = _nombreTipo.keys
+                                      .where((k) => _nombreTipo[k] == t)
+                                      .firstOrNull;
+                                  s.tipo = tipo ?? TipoSeccion.verso;
+                                  s.nombre = tipo == null ? t : null;
+                                }))
+                    ]))),
+            PopupMenuButton<String>(
+                onSelected: (v) => _menu(s, v),
+                itemBuilder: (_) => [
+                      for (final v in [
+                        'Empieza una nueva canción del medley…',
+                        'Duplicar',
+                        'Esta parte cambia de tono…',
+                        'Renombrar',
+                        if (_secciones.length > 1) 'Quitar'
+                      ])
+                        PopupMenuItem(value: v, child: Text(v))
+                    ])
+          ]),
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text(etiqueta, style: const TextStyle(fontWeight: FontWeight.bold)),
+            if (s.tonoController.text.isNotEmpty)
+              InputChip(
+                  label: Text('Tono ${s.tonoController.text}'),
+                  onPressed: () => _cambiar(parte: s),
+                  deleteButtonTooltipMessage: 'Quitar cambio de tono',
+                  onDeleted: () => setState(s.tonoController.clear))
+          ]),
+          for (final l in s.lineas) _linea(s, l),
+          Wrap(children: [
+            TextButton(
+                onPressed: () => setState(() {
+                      _seleccion = null;
+                      final l = _LineaEditable();
+                      s.lineas.add(l);
+                      _editando = l;
+                    }),
+                child: const Text('+ Línea')),
+            TextButton(
+                onPressed: () async {
+                  final a = await _otro();
+                  if (mounted && a != null) {
+                    setState(() {
+                      _cerrar();
+                      s.lineas.add(_LineaEditable(acordesPorPosicion: {0: a}));
+                    });
+                  }
+                },
+                child: const Text('+ Línea de acordes')),
+            TextButton(
+                onPressed: () => _pegarLetra(s),
+                child: const Text('Pegar letra'))
+          ])
+        ]));
   }
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // El handle de arrastre (ReorderableListView) necesita un
-                // ancestro Material con ink bien definido — un ícono fijo
-                // acá, en vez de arrastrar desde cualquier punto de la
-                // tarjeta, para no competir con los toques de los campos
-                // de abajo.
-                ReorderableDragStartListener(
-                  index: indice,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 14, right: 4),
-                    child: Icon(
-                      Icons.drag_handle,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: DropdownButtonFormField<TipoSeccion>(
-                    initialValue: seccion.tipo,
-                    decoration: InputDecoration(
-                      labelText: 'Tipo',
-                      helperText: 'Se va a llamar "$etiqueta"',
-                    ),
-                    items: [
-                      for (final tipo in TipoSeccion.values.where((t) => t != TipoSeccion.otra))
-                        DropdownMenuItem(value: tipo, child: Text(_nombreTipo[tipo]!)),
-                    ],
-                    onChanged: (tipo) {
-                      if (tipo != null) {
-                        seccion.tipo = tipo;
-                        seccion.nombreImportado = null;
-                        onCambiar();
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: seccion.tonoController,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(
-                      labelText: 'Tono',
-                      hintText: 'Si cambia',
-                    ),
-                    onChanged: (_) => onCambiar(),
-                  ),
-                ),
-                PopupMenuButton<void>(
-                  icon: const Icon(Icons.more_vert),
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                        onTap: onParte, child: const Text('Empieza una nueva canción del medley…')),
-                    PopupMenuItem(
-                      onTap: onDuplicar,
-                      child: const ListTile(
-                        leading: Icon(Icons.copy_outlined),
-                        title: Text('Duplicar sección'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                    if (onQuitar != null)
-                      PopupMenuItem(
-                        onTap: onQuitar,
-                        child: ListTile(
-                          leading: Icon(Icons.delete_outline,
-                              color: Theme.of(context).colorScheme.error),
-                          title: Text('Quitar sección',
-                              style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
+    final etiquetas = _etiquetas();
+    final usados = _usados(_secciones);
+    final sugerido = usados.length >= 8 ? sugerirTono(usados, _tono) : null;
+    return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (salio, r) {
+          if (!salio) _confirmarSalirSinGuardar();
+        },
+        child: Scaffold(
+            appBar: AppBar(
+                title: const FittedBox(child: Text('Letra y acordes')),
+                actions: [
+                  TextButton(onPressed: _confirmar, child: const Text('Listo'))
+                ]),
+            body: SafeArea(
+                child: Column(children: [
+              SegmentedButton<bool>(
+                  style: SegmentedButton.styleFrom(
+                      minimumSize: const Size(44, 36)),
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Editar')),
+                    ButtonSegment(value: true, label: Text('Vista previa'))
                   ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            for (var li = 0; li < seccion.lineas.length; li++)
-              _LineaEditor(
-                key: ObjectKey(seccion.lineas[li]),
-                linea: seccion.lineas[li],
-                onCambiar: onCambiar,
-                onAbrirAcordes: (indicePalabra) => onAbrirAcordes(indice, li, indicePalabra),
-                onQuitar: seccion.lineas.length > 1
-                    ? () {
-                        final linea = seccion.lineas[li];
-                        linea.dispose();
-                        seccion.lineas.remove(linea);
-                        onCambiar();
-                      }
-                    : null,
-              ),
-            Wrap(
-              spacing: 4,
-              children: [
-                TextButton.icon(
-                  onPressed: () {
-                    seccion.lineas.add(_LineaEditable());
-                    onCambiar();
-                  },
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Agregar línea'),
-                ),
-                TextButton.icon(
-                  onPressed: () => _pegarLetra(context),
-                  icon: const Icon(Icons.content_paste, size: 18),
-                  label: const Text('Pegar letra'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
+                  selected: {_previa},
+                  onSelectionChanged: (v) => setState(() {
+                        _cerrar();
+                        _previa = v.first;
+                      })),
+              if (!_previa &&
+                  sugerido != null &&
+                  !_ignorados.contains(sugerido))
+                Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(
+                              '¿La canción está en $sugerido? La mayoría de tus acordes son de $sugerido')),
+                      TextButton(
+                          onPressed: () => _cambiar(sugerido: sugerido),
+                          child: const Text('Cambiar')),
+                      TextButton(
+                          onPressed: () =>
+                              setState(() => _ignorados.add(sugerido)),
+                          child: const Text('No'))
+                    ])),
+              Expanded(
+                  child: _previa
+                      ? SingleChildScrollView(
+                          padding: const EdgeInsets.all(16),
+                          child: vistaPreviaAlabanza(_construir()))
+                      : ReorderableListView(
+                          padding: const EdgeInsets.all(12),
+                          buildDefaultDragHandles: false,
+                          onReorderItem: _reordenarSecciones,
+                          footer: Punteado(TextButton(
+                              onPressed: _agregarSeccion,
+                              child: const Text('+ Agregar sección'))),
+                          children: [
+                              for (final (i, s) in _secciones.indexed)
+                                Column(key: ObjectKey(s), children: [
+                                  if (s.parte != null &&
+                                      (i == 0 ||
+                                          _secciones[i - 1].parte != s.parte))
+                                    Row(children: [
+                                      Expanded(
+                                          child: Text(s.parte!,
+                                              style: const TextStyle(
+                                                  fontSize: 18,
+                                                  fontWeight:
+                                                      FontWeight.w800))),
+                                      IconButton(
+                                          tooltip: 'Editar título',
+                                          onPressed: () =>
+                                              _pedirParte(i, editar: true),
+                                          icon:
+                                              const Icon(Icons.edit_outlined)),
+                                      IconButton(
+                                          tooltip: 'Quitar título',
+                                          onPressed: () => _asignarParte(
+                                              i,
+                                              i == 0
+                                                  ? null
+                                                  : _secciones[i - 1].parte),
+                                          icon: const Icon(
+                                              Icons.remove_circle_outline))
+                                    ]),
+                                  _tarjeta(i, etiquetas[s]!)
+                                ])
+                            ])),
+              if (_seleccion != null) _barra(usados)
+            ]))));
   }
 }
 
-/// Pegar varias líneas de una sola vez — la alternativa rápida a tocar
-/// "Agregar línea" una por una. Cada renglón del texto pegado se separa
-/// por `\n`, igual que cualquier letra copiada de una Biblia, un
-/// cancionero o un documento — los acordes se siguen poniendo después,
-/// tocando cada palabra (ver `_DialogoAcordesLinea`), no acá: mezclar
-/// "pegar letra" con sintaxis de acordes forzaría a aprender un formato,
-/// justo lo que este editor evita.
 class _DialogoPegarLetra extends StatefulWidget {
   const _DialogoPegarLetra();
 
@@ -667,137 +773,6 @@ class _DialogoPegarLetraState extends State<_DialogoPegarLetra> {
   }
 }
 
-class _LineaEditor extends StatelessWidget {
-  const _LineaEditor({
-    super.key,
-    required this.linea,
-    required this.onCambiar,
-    required this.onAbrirAcordes,
-    required this.onQuitar,
-  });
-
-  final _LineaEditable linea;
-  final VoidCallback onCambiar;
-
-  /// Abre el diálogo de acordes de esta línea posicionado en el índice de
-  /// palabra que se tocó — la lógica de qué diálogo mostrar y cómo
-  /// encadenar a la próxima línea vive en `_EditorSimpleScreenState`
-  /// (`_abrirAcordesEn`), no acá: esta clase no sabe nada de sus líneas
-  /// hermanas, necesarias para poder seguir a la línea siguiente.
-  final void Function(int indicePalabra) onAbrirAcordes;
-  final VoidCallback? onQuitar;
-
-  static const _estiloMono = TextStyle(fontFamily: 'monospace', fontSize: 15);
-
-  List<({int inicio, String palabra})> _palabras() => [
-        for (final m in RegExp(r'\S+').allMatches(linea.letraController.text))
-          (inicio: m.start, palabra: m.group(0)!),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final palabras = _palabras();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: linea.letraController,
-                  style: _estiloMono,
-                  decoration: const InputDecoration(
-                    labelText: 'Letra',
-                    hintText: 'Toda la tierra se inclina',
-                    isDense: true,
-                  ),
-                  onChanged: (_) => onCambiar(),
-                ),
-                const SizedBox(height: 8),
-                // Fondo propio + etiqueta a propósito: sin esto, la fila de
-                // palabras tocables de abajo se ve como la misma letra
-                // repetida dos veces en vez de la zona para poner acordes.
-                Text(
-                  'ACORDES (toca una palabra)',
-                  style:
-                      tema.textTheme.labelSmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 4),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: tema.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: palabras.isEmpty
-                      ? TextButton.icon(
-                          onPressed: () => onAbrirAcordes(0),
-                          icon: const Icon(Icons.add, size: 16),
-                          label: const Text('Acorde (línea instrumental)'),
-                        )
-                      : Wrap(
-                          spacing: 4,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.end,
-                          children: [
-                            for (var i = 0; i < palabras.length; i++)
-                              InkWell(
-                                borderRadius: BorderRadius.circular(6),
-                                onTap: () => onAbrirAcordes(i),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.center,
-                                    children: [
-                                      SizedBox(
-                                        height: 18,
-                                        child: linea.acordesPorPosicion[palabras[i].inicio] != null
-                                            ? Text(
-                                                linea.acordesPorPosicion[palabras[i].inicio]!,
-                                                style: _estiloMono.copyWith(
-                                                  color: tema.colorScheme.primary,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              )
-                                            : Icon(
-                                                Icons.add,
-                                                size: 14,
-                                                color: tema.colorScheme.onSurfaceVariant
-                                                    .withValues(alpha: 0.4),
-                                              ),
-                                      ),
-                                      Text(palabras[i].palabra, style: _estiloMono),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                ),
-              ],
-            ),
-          ),
-          if (onQuitar != null)
-            IconButton(
-              icon: const Icon(Icons.remove_circle_outline, size: 20),
-              tooltip: 'Quitar línea',
-              onPressed: onQuitar,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Acorde para una línea instrumental (sin palabras) — caso puntual, no
-/// necesita la navegación ‹ › de `_DialogoAcordesLinea`, que es para
-/// recorrer varias palabras de la misma línea.
 class _DialogoAcordeSuelto extends StatefulWidget {
   const _DialogoAcordeSuelto({this.valorInicial});
 
@@ -817,6 +792,17 @@ class _DialogoAcordeSueltoState extends State<_DialogoAcordeSuelto> {
     super.dispose();
   }
 
+  String? _error;
+  void _aceptar() {
+    final a = Acorde.parse(_controller.text);
+    if (!a.reconocido ||
+        RegExp(r'[\s\[\]]').hasMatch(_controller.text.trim())) {
+      setState(() => _error = 'Revisa el acorde');
+      return;
+    }
+    Navigator.pop(context, a.toString());
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -828,157 +814,21 @@ class _DialogoAcordeSueltoState extends State<_DialogoAcordeSuelto> {
       content: TextField(
         controller: _controller,
         autofocus: true,
-        textCapitalization: TextCapitalization.characters,
-        style: _LineaEditor._estiloMono,
-        decoration: const InputDecoration(
+        textCapitalization: TextCapitalization.none,
+        style: const TextStyle(fontSize: 16),
+        decoration: InputDecoration(
+          errorText: _error,
           labelText: 'Acorde',
           hintText: 'Ej. G, Em7, D/F#',
         ),
-        onSubmitted: (_) => Navigator.of(context).pop(_controller.text.trim()),
+        onSubmitted: (_) => _aceptar(),
       ),
       actions: [
         AccionesDialogo(
             textoSecundario: 'Cancelar',
             onSecundario: () => Navigator.of(context).pop(),
             textoPrimario: 'Guardar',
-            onPrimario: () => Navigator.of(context).pop(_controller.text.trim())),
-      ],
-    );
-  }
-}
-
-/// Todos los acordes de una línea, sin cerrar el diálogo entre palabra y
-/// palabra: tocás la primera, escribís, "Siguiente" en el teclado (o ›)
-/// pasa a la que sigue — se guarda sola al navegar o al cerrar. Antes
-/// cada palabra era un diálogo propio que había que abrir y cerrar.
-///
-/// Al llegar a la última palabra, "Siguiente"/‹›-derecha ya no se
-/// deshabilita: en vez de quedarse sin nada que hacer, cierra este
-/// diálogo y abre el de la próxima línea con palabras (`onContinuar`) —
-/// así se puede cargar una canción entera sin volver a tocar cada línea
-/// a mano desde la pantalla de atrás. "Listo" sigue siendo la salida
-/// explícita que corta la cadena en cualquier punto.
-class _DialogoAcordesLinea extends StatefulWidget {
-  const _DialogoAcordesLinea({
-    required this.palabras,
-    required this.indiceInicial,
-    required this.acordesPorPosicion,
-    required this.onCambiar,
-    required this.onContinuar,
-  });
-
-  final List<({int inicio, String palabra})> palabras;
-  final int indiceInicial;
-
-  /// Referencia mutable compartida con `_LineaEditable` — se escribe acá
-  /// mismo a medida que se navega, no al final.
-  final Map<int, String> acordesPorPosicion;
-  final VoidCallback onCambiar;
-  final VoidCallback onContinuar;
-
-  @override
-  State<_DialogoAcordesLinea> createState() => _DialogoAcordesLineaState();
-}
-
-class _DialogoAcordesLineaState extends State<_DialogoAcordesLinea> {
-  late int _indice = widget.indiceInicial;
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.acordesPorPosicion[widget.palabras[_indice].inicio] ?? '',
-  );
-
-  bool get _esUltima => _indice >= widget.palabras.length - 1;
-  bool get _esPrimera => _indice <= 0;
-
-  void _guardarPosicionActual() {
-    final posicion = widget.palabras[_indice].inicio;
-    final valor = _controller.text.trim();
-    if (valor.isEmpty) {
-      widget.acordesPorPosicion.remove(posicion);
-    } else {
-      widget.acordesPorPosicion[posicion] = valor;
-    }
-    widget.onCambiar();
-  }
-
-  void _irA(int nuevoIndice) {
-    _guardarPosicionActual();
-    setState(() {
-      _indice = nuevoIndice;
-      final valor = widget.acordesPorPosicion[widget.palabras[_indice].inicio] ?? '';
-      _controller.value = TextEditingValue(
-        text: valor,
-        selection: TextSelection.collapsed(offset: valor.length),
-      );
-    });
-  }
-
-  void _cerrar() {
-    _guardarPosicionActual();
-    Navigator.of(context).pop();
-  }
-
-  /// Desde la última palabra: guarda, cierra este diálogo, y le pasa la
-  /// posta a `onContinuar` para que abra el de la próxima línea — a
-  /// diferencia de `_cerrar()`, que termina de cargar acordes del todo.
-  void _continuarEnSiguienteLinea() {
-    _guardarPosicionActual();
-    Navigator.of(context).pop();
-    widget.onContinuar();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      scrollable: true,
-      titlePadding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-      title: EncabezadoDialogo('Acorde para "${widget.palabras[_indice].palabra}"'),
-      content: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            icon: const Icon(Icons.chevron_left),
-            tooltip: 'Palabra anterior',
-            onPressed: _esPrimera ? null : () => _irA(_indice - 1),
-          ),
-          SizedBox(
-            width: 160,
-            child: TextField(
-              controller: _controller,
-              autofocus: true,
-              textCapitalization: TextCapitalization.characters,
-              textInputAction: TextInputAction.next,
-              style: _LineaEditor._estiloMono,
-              decoration: const InputDecoration(
-                labelText: 'Acorde',
-                hintText: 'Ej. G, D/F#',
-              ),
-              onSubmitted: (_) => _esUltima ? _continuarEnSiguienteLinea() : _irA(_indice + 1),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.chevron_right),
-            tooltip: _esUltima ? 'Siguiente línea' : 'Palabra siguiente',
-            onPressed: _esUltima ? _continuarEnSiguienteLinea : () => _irA(_indice + 1),
-          ),
-        ],
-      ),
-      actions: [
-        AccionesDialogo(
-            textoSecundario: 'Quitar este acorde',
-            onSecundario: () {
-              _controller.clear();
-              setState(() {});
-            },
-            textoPrimario: 'Listo',
-            onPrimario: _cerrar)
+            onPrimario: () => _aceptar()),
       ],
     );
   }
@@ -990,10 +840,51 @@ class _LineaEditable {
         acordesPorPosicion = acordesPorPosicion ?? {};
 
   final TextEditingController letraController;
+  final clave = GlobalKey();
+
+  /// Los acordes largos pueden solaparse en una grilla de texto; en ese
+  /// caso usamos los segmentos para conservar cada posición exacta.
+  /// Mantiene las marcas de compás y repetición de progresiones importadas.
+  bool get conCifrado =>
+      acordesPorPosicion.isEmpty &&
+      RegExp(r'\[[^\]]+\]').hasMatch(letraController.text);
+  Iterable<String> get acordes => conCifrado
+      ? construir()
+          .segmentos
+          .where((s) => s.acorde != null)
+          .map((s) => s.acorde.toString())
+      : acordesPorPosicion.values;
+
+  LineaChordPro construir() {
+    if (conCifrado) return ChordProParser.parseLinea(letraController.text);
+    final letra = letraController.text;
+    final entradas = acordesPorPosicion.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    final fila = StringBuffer();
+    for (final e in entradas) {
+      if (fila.isNotEmpty && fila.length >= e.key) {
+        int pos(int i) => i == entradas.length
+            ? letra.length
+            : entradas[i].key.clamp(0, letra.length);
+        return LineaChordPro(segmentos: [
+          if (pos(0) > 0) SegmentoChordPro(letra: letra.substring(0, pos(0))),
+          for (final (i, e) in entradas.indexed)
+            SegmentoChordPro(
+                acorde: Acorde.parse(e.value),
+                letra: letra.substring(pos(i), pos(i + 1)))
+        ]);
+      }
+      while (fila.length < e.key) {
+        fila.write(' ');
+      }
+      fila.write(e.value);
+    }
+    return EditorSimpleConversor.aLinea(fila.toString(), letra);
+  }
 
   /// Posición de caracter dentro de `letraController.text` -> texto del
   /// acorde que va arriba de esa palabra. Se toca la palabra para
-  /// editarlo — ver `_EditorSimpleScreenState._abrirAcordesEn`.
+  /// editarlo desde la paleta.
   final Map<int, String> acordesPorPosicion;
 
   void dispose() {
@@ -1003,40 +894,44 @@ class _LineaEditable {
 
 class _SeccionEditable {
   String? parte;
-  String? nombreImportado;
   _SeccionEditable({required this.tipo, this.parte})
       : lineas = [_LineaEditable()],
         tonoController = TextEditingController();
 
-  _SeccionEditable._cargada(
-      this.tipo, this.lineas, this.tonoController, this.parte, this.nombreImportado);
+  _SeccionEditable._cargada(this.tipo, this.lineas, this.tonoController);
 
   factory _SeccionEditable.desde(SeccionChordPro seccion) {
-    final tipo = seccion.tipo == TipoSeccion.otra ? TipoSeccion.verso : seccion.tipo;
+    final tipo =
+        seccion.tipo == TipoSeccion.otra ? TipoSeccion.verso : seccion.tipo;
     final lineas = seccion.lineas.map((linea) {
-      // Reusa la conversión ya probada (línea de acordes alineada por
-      // espacios) y de ahí saca las posiciones de caracter — evita
-      // reimplementar la lógica de "dónde cae cada acorde" acá.
-      // Una progresión tiene varios acordes sin sílabas de anclaje.
       if (linea.esProgresion) return _LineaEditable(letra: linea.toChordPro());
       final texto = EditorSimpleConversor.desdeLinea(linea);
-      final posiciones = <int, String>{
-        for (final m in RegExp(r'\S+').allMatches(texto.acordes))
-          m.start.clamp(0, texto.letra.length): m.group(0)!,
-      };
+      final posiciones = <int, String>{};
+      var inicio = 0;
+      for (final seg in linea.segmentos) {
+        if (seg.acorde != null) {
+          var pos = inicio;
+          while (posiciones.containsKey(pos)) {
+            pos++;
+          }
+          posiciones[pos] = seg.acorde.toString();
+        }
+        inicio += seg.letra.length;
+      }
       return _LineaEditable(letra: texto.letra, acordesPorPosicion: posiciones);
     }).toList();
     if (lineas.isEmpty) lineas.add(_LineaEditable());
+    final nombre = seccion.etiqueta.trim();
     return _SeccionEditable._cargada(
-      tipo,
-      lineas,
-      TextEditingController(text: seccion.tonoBase ?? ''),
-      seccion.parte,
-      seccion.etiqueta.isEmpty || RegExp(r'^Verso(?:\s+\d+)?$').hasMatch(seccion.etiqueta)
+        tipo, lineas, TextEditingController(text: seccion.tonoBase ?? ''))
+      ..parte = seccion.parte
+      ..nombre = nombre.isEmpty ||
+              nombre.replaceFirst(RegExp(r' \d+$'), '').toLowerCase() ==
+                  _nombreTipo[tipo]!.toLowerCase()
           ? null
-          : seccion.etiqueta,
-    );
+          : nombre;
   }
+  String? nombre;
 
   /// Copia independiente de `original` — mismo tipo, tono, y cada línea
   /// con su propia letra y acordes (controllers nuevos, no compartidos).
@@ -1054,9 +949,9 @@ class _SeccionEditable {
       original.tipo,
       lineas,
       TextEditingController(text: original.tonoController.text),
-      original.parte,
-      original.nombreImportado,
-    );
+    )
+      ..parte = original.parte
+      ..nombre = original.nombre;
   }
 
   TipoSeccion tipo;

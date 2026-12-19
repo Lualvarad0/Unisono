@@ -17,10 +17,14 @@ import 'package:app_alabanzas/screens/contenido/editor_chordpro_screen.dart';
 import 'package:app_alabanzas/screens/contenido/editor_simple_screen.dart';
 import 'package:app_alabanzas/services/autenticacion_service.dart';
 import 'package:app_alabanzas/services/importar_lacuerda_service.dart';
-import 'package:app_alabanzas/widgets/chip_genero.dart';
 import 'package:app_alabanzas/widgets/dialogo_importar_url.dart';
 import 'package:app_alabanzas/widgets/dialogo_nuevo_genero.dart';
-import 'package:app_alabanzas/widgets/encabezado_seccion.dart';
+import '../../services/chordpro/paleta_acordes.dart';
+import '../../services/chordpro/chordpro_parser.dart';
+import '../../core/theme/app_theme.dart';
+import 'controles_alabanza.dart';
+
+enum ModoAlta { lacuerda, chordPro, cero }
 
 /// Géneros con los que arranca la colección `ritmos` la primera vez que se
 /// abre este formulario y todavía está vacía — típicos de un repertorio de
@@ -39,15 +43,10 @@ const _generosPorDefecto = [
   'Instrumental',
 ];
 
-/// Pantalla 9: cargar una alabanza — nueva o, si se pasa
-/// [cancionExistente], editar una que ya está en el repertorio (mismo
-/// patrón que `AgregarActividadScreen` con `actividadExistente`). Sigue
-/// el flujo sugerido del diseño (Agregar → Editor → Detectar tono →
-/// Guardar), pero como pantalla única con secciones en vez de wizard de
-/// varios pasos — con solo 5 campos + el editor no hace falta partirlo
-/// en pantallas propias.
 class AgregarAlabanzaScreen extends StatefulWidget {
-  const AgregarAlabanzaScreen({super.key, this.cancionExistente});
+  const AgregarAlabanzaScreen(
+      {super.key, this.cancionExistente, this.modoInicial = ModoAlta.cero});
+  final ModoAlta modoInicial;
 
   final Cancion? cancionExistente;
 
@@ -57,17 +56,21 @@ class AgregarAlabanzaScreen extends StatefulWidget {
 
 class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
   final _focoLetra = FocusNode();
+  bool _tituloTocado = false;
   bool _faltaLetra = false;
-  late final _tituloController = ControlCampo(text: widget.cancionExistente?.titulo ?? '');
+  late final _tituloController =
+      ControlCampo(text: widget.cancionExistente?.titulo ?? '');
   final _artistaController = TextEditingController();
   late final _bpmController = TextEditingController(
     text: widget.cancionExistente?.bpm?.toString() ?? '',
   );
-  late final _compasController = TextEditingController(text: widget.cancionExistente?.compas ?? '');
+  late final _compasController =
+      TextEditingController(text: widget.cancionExistente?.compas ?? '');
   final _etiquetaController = TextEditingController();
 
   late String _tono = widget.cancionExistente?.tonoOriginal ?? 'C';
-  late String _contenidoChordPro = widget.cancionExistente?.contenidoChordPro ?? '';
+  late String _contenidoChordPro =
+      widget.cancionExistente?.contenidoChordPro ?? '';
   late final List<String> _etiquetas = [...?widget.cancionExistente?.etiquetas];
   late String? _ritmoId = widget.cancionExistente?.ritmoId;
   bool _guardando = false;
@@ -90,7 +93,11 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
     if (uid == null) return;
     final miembro = await context.read<MiembroRepository>().buscarPorUid(uid);
     if (!mounted) return;
-    setState(() => _esLider = miembro?.roles.contains(RolMiembro.lider) ?? false);
+    setState(
+        () => _esLider = miembro?.roles.contains(RolMiembro.lider) ?? false);
+    if (!_editando && widget.modoInicial != ModoAlta.cero) {
+      _iniciar(widget.modoInicial);
+    }
   }
 
   /// Issue #26 — solo el líder ve el botón; igual queda cubierto del lado
@@ -109,7 +116,8 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
     if (_importando) return;
     setState(() => _importando = true);
     try {
-      final importada = await ImportarLacuerdaService().importarDesdeUrl(url.trim());
+      final importada =
+          await ImportarLacuerdaService().importarDesdeUrl(url.trim());
       if (!mounted) return;
       setState(() {
         _tituloController.text = importada.titulo;
@@ -119,11 +127,12 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
           _tono = importada.tono!;
         }
       });
-      mostrarToast(context, 'Importado — revisa título, tono y letra antes de guardar');
+      mostrarToast(
+          context, 'Importado — revisa título, tono y letra antes de guardar');
     } on ImportarLacuerdaExcepcion catch (e) {
       if (!mounted) return;
-      mostrarToast(context, e.mensaje, tipo: TipoToast.error, textoAccion: 'Reintentar',
-          onAccion: () {
+      mostrarToast(context, e.mensaje,
+          tipo: TipoToast.error, textoAccion: 'Reintentar', onAccion: () {
         if (mounted) _importarUrl(url);
       });
     } finally {
@@ -132,7 +141,8 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
   }
 
   Future<void> _cargarNombreArtista(String artistaId) async {
-    final artista = await context.read<Repositorio<Artista>>().fetchById(artistaId);
+    final artista =
+        await context.read<Repositorio<Artista>>().fetchById(artistaId);
     if (!mounted || artista == null) return;
     _artistaController.text = artista.nombre;
   }
@@ -166,13 +176,36 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
     });
   }
 
+  ModoAlta _modo = ModoAlta.cero;
+  Future<void> _iniciar(ModoAlta modo) async {
+    if (modo == ModoAlta.lacuerda && !_esLider) {
+      mostrarToast(context, 'Solo el líder puede importar desde LaCuerda.');
+      return;
+    }
+    setState(() => _modo = modo);
+    if (modo == ModoAlta.lacuerda) await _importarDesdeLacuerda();
+    if (modo == ModoAlta.chordPro) await _abrirEditorChordPro();
+  }
+
+  Future<void> _tonoNuevo([String? elegido]) async {
+    final hay = ChordProParser.parse(_contenidoChordPro).secciones.any(
+        (s) => s.lineas.any((l) => l.segmentos.any((a) => a.acorde != null)));
+    final cambio = await elegirCambio(context, _tono, hay, elegido: elegido);
+    if (!mounted || cambio == null) return;
+    setState(() {
+      _contenidoChordPro = cambiarTono(_contenidoChordPro, _tono, cambio.tono,
+          transponer: cambio.transponer);
+      _tono = cambio.tono;
+    });
+  }
+
   Future<void> _elegirTono() async {
     final elegido = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => DetectarTonalidadScreen(tonoSugerido: _tono),
       ),
     );
-    if (elegido != null) setState(() => _tono = elegido);
+    if (mounted && elegido != null) await _tonoNuevo(elegido);
   }
 
   /// Camino principal: acordes arriba, letra abajo, sin sintaxis que
@@ -180,17 +213,24 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
   Future<void> _abrirEditorSimple() async {
     final resultado = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => EditorSimpleScreen(contenidoInicial: _contenidoChordPro),
+        builder: (_) => EditorSimpleScreen(
+            tonoInicial: _tono,
+            onTono: (t) => _tono = t,
+            contenidoInicial: _contenidoChordPro),
       ),
     );
-    if (resultado == null) return;
-    setState(() => _contenidoChordPro = resultado);
-    if (!mounted) return;
+    if (!mounted || resultado == null) return;
+    setState(() {
+      _contenidoChordPro = resultado;
+      _faltaLetra = resultado.trim().isEmpty;
+    });
+    if (resultado.trim().isEmpty) return;
     // El editor en sí no guarda nada en Firestore todavía (eso pasa recién
     // al tocar "Guardar alabanza" más abajo) — este aviso es para que
     // quede claro que la letra SÍ quedó cargada en el formulario, aunque
     // la canción en conjunto todavía no se haya guardado.
-    mostrarToast(context, 'Letra y acordes cargados — falta guardar la alabanza');
+    mostrarToast(
+        context, 'Letra y acordes cargados — falta guardar la alabanza');
   }
 
   /// Camino secundario, para quien ya tiene el archivo ChordPro de otra
@@ -199,10 +239,16 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
   Future<void> _abrirEditorChordPro() async {
     final resultado = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => EditorChordProScreen(contenidoInicial: _contenidoChordPro),
+        builder: (_) =>
+            EditorChordProScreen(contenidoInicial: _contenidoChordPro),
       ),
     );
-    if (resultado != null) setState(() => _contenidoChordPro = resultado);
+    if (mounted && resultado != null) {
+      setState(() {
+        _contenidoChordPro = resultado;
+        _faltaLetra = resultado.trim().isEmpty;
+      });
+    }
   }
 
   /// Reutiliza un `Artista` existente por nombre (sin distinguir
@@ -236,7 +282,8 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
       if (ritmo.nombre.toLowerCase() == nombre.toLowerCase()) {
         if (!mounted) return;
         setState(() => _ritmoId = ritmo.id);
-        mostrarToast(context, 'Ya existía el género "${ritmo.nombre}" — se usó ese');
+        mostrarToast(
+            context, 'Ya existía el género "${ritmo.nombre}" — se usó ese');
         return;
       }
     }
@@ -255,6 +302,7 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
       enfocarError(_focoLetra);
       return;
     }
+    _agregarEtiqueta();
     setState(() => _guardando = true);
 
     final artistaRepositorio = context.read<Repositorio<Artista>>();
@@ -270,7 +318,9 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
         tonoOriginal: _tono,
         contenidoChordPro: _contenidoChordPro,
         bpm: int.tryParse(_bpmController.text.trim()),
-        compas: _compasController.text.trim().isEmpty ? null : _compasController.text.trim(),
+        compas: _compasController.text.trim().isEmpty
+            ? null
+            : _compasController.text.trim(),
         etiquetas: _etiquetas,
         creadaEn: widget.cancionExistente?.creadaEn ?? DateTime.now(),
       );
@@ -284,11 +334,12 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
       if (!mounted) return;
       final navegador = Navigator.of(context);
       navegador.pop();
-      mostrarToast(context, _editando ? 'Cambios guardados' : 'Canción guardada',
+      mostrarToast(
+          context, _editando ? 'Cambios guardados' : 'Canción guardada',
           tipo: TipoToast.exito, textoAccion: 'Ver', onAccion: () {
         if (!navegador.mounted) return;
-        navegador
-            .push(MaterialPageRoute(builder: (_) => DetalleAlabanzaScreen(cancionId: idGuardado)));
+        navegador.push(MaterialPageRoute(
+            builder: (_) => DetalleAlabanzaScreen(cancionId: idGuardado)));
       });
     } catch (_) {
       // Sin esto, si falla la lectura/escritura (ej. sin internet y sin
@@ -296,7 +347,8 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
       // spinner trabado para siempre y sin ningún aviso — ver reporte de
       // la prueba en vivo del 2026-11-28.
       if (!mounted) return;
-      mostrarToast(context, 'No se pudo guardar — revisa tu conexión e intenta de nuevo',
+      mostrarToast(
+          context, 'No se pudo guardar — revisa tu conexión e intenta de nuevo',
           tipo: TipoToast.error, textoAccion: 'Reintentar', onAccion: () {
         if (mounted) _guardar();
       });
@@ -312,8 +364,10 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
   /// avisar nada, sin importar cuánto se hubiera escrito.
   bool get _hayCambiosSinGuardar {
     final original = widget.cancionExistente;
+    if (_tono != (original?.tonoOriginal ?? 'C')) return true;
     if (original == null) {
-      return _tituloController.text.trim().isNotEmpty || _contenidoChordPro.trim().isNotEmpty;
+      return _tituloController.text.trim().isNotEmpty ||
+          _contenidoChordPro.trim().isNotEmpty;
     }
     return _tituloController.text.trim() != original.titulo ||
         _contenidoChordPro != original.contenidoChordPro;
@@ -325,7 +379,8 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
       return;
     }
     final descartar = await confirmar(context,
-        titulo: _editando ? '¿Descartar los cambios?' : '¿Descartar esta alabanza?',
+        titulo:
+            _editando ? '¿Descartar los cambios?' : '¿Descartar esta alabanza?',
         mensaje: _editando
             ? 'Los cambios que hiciste no se guardaron. No se puede deshacer.'
             : 'Se perderá lo que cargaste (título, letra y acordes). No se puede deshacer.',
@@ -337,199 +392,250 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
+    final tema = Theme.of(context), c = tema.colorScheme;
+    final letra = _contenidoChordPro.trim().isNotEmpty;
+    final guardar = !_guardando &&
+            !_importando &&
+            letra &&
+            _tituloController.text.trim().isNotEmpty
+        ? _guardar
+        : null;
+    Widget etiqueta(String t) => Padding(
+        padding: const EdgeInsets.only(top: 16, bottom: 6),
+        child: Text(t,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)));
+    InputDecoration caja([String? pista]) => InputDecoration(
+        filled: true,
+        fillColor: c.surfaceContainer,
+        hintText: pista,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide.none));
+    Widget opcion(ModoAlta modo, IconData icono, String nombre, String pista) {
+      final activo = _modo == modo;
+      return Expanded(
+          child: InkWell(
+              onTap: _importando ? null : () => _iniciar(modo),
+              child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                      color:
+                          activo ? c.primary.withValues(alpha: .09) : c.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                          width: activo ? 2 : 1,
+                          color: activo ? c.primary : c.outlineVariant)),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(icono, color: c.primary),
+                        const SizedBox(height: 6),
+                        Text(nombre,
+                            style: const TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w700)),
+                        const Spacer(),
+                        Text(pista,
+                            style: TextStyle(
+                                fontSize: 11, color: c.onSurfaceVariant))
+                      ]))));
+    }
+
+    Widget dato(String nombre, Widget campo, {int flex = 10}) => Expanded(
+        flex: flex,
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [etiqueta(nombre), SizedBox(height: 48, child: campo)]));
+    final repo = context.read<Repositorio<Ritmo>>();
+    final previa = ChordProParser.parse(_contenidoChordPro);
     return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        _confirmarSalirSinGuardar();
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(_editando ? 'Editar alabanza' : 'Nueva alabanza'),
-        ),
-        body: Form(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const EncabezadoSeccion('DATOS BÁSICOS'),
-              const SizedBox(height: 12),
-              TextFormField(
-                focusNode: _tituloController.foco,
-                controller: _tituloController,
-                decoration: _tituloController.decorar(const InputDecoration(labelText: 'Título *')),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _artistaController,
-                decoration: const InputDecoration(labelText: 'Artista / Ministerio'),
-              ),
-              if (_esLider) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _importando ? null : _importarDesdeLacuerda,
-                    icon: _importando
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.download_outlined, size: 18),
-                    label: const Text('Importar desde lacuerda.net'),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 28),
-              const EncabezadoSeccion('DETALLES MUSICALES'),
-              const SizedBox(height: 12),
-              InkWell(
-                onTap: _elegirTono,
-                borderRadius: BorderRadius.circular(8),
-                child: InputDecorator(
-                  decoration: const InputDecoration(labelText: 'Tono original'),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(_tono, style: tema.textTheme.bodyLarge),
-                      // chevron_right (no expand_more) a propósito: este
-                      // campo no despliega un menú acá mismo, navega a
-                      // DetectarTonalidadScreen — el ícono tiene que avisar
-                      // eso, no parecer un dropdown que no es.
-                      Icon(
-                        Icons.chevron_right,
-                        color: tema.colorScheme.onSurfaceVariant,
-                      ),
+        canPop: false,
+        onPopInvokedWithResult: (salio, resultado) {
+          if (!salio) _confirmarSalirSinGuardar();
+        },
+        child: Scaffold(
+            appBar: AppBar(
+                titleSpacing: 0,
+                leading: CloseButton(onPressed: _confirmarSalirSinGuardar),
+                title: FittedBox(
+                    child: Text(
+                        _editando ? 'Editar alabanza' : 'Nueva alabanza',
+                        style: tema.textTheme.titleLarge?.copyWith(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: c.onSurface))),
+                actions: [
+                  TextButton(onPressed: guardar, child: const Text('Guardar'))
+                ]),
+            body: SafeArea(
+                child: Column(children: [
+              Expanded(
+                  child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                      children: [
+                    if (!_editando) ...[
+                      etiqueta('¿Cómo quieres empezar?'),
+                      IntrinsicHeight(
+                          child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                            opcion(ModoAlta.lacuerda, Icons.link,
+                                'Desde LaCuerda', 'Pega el enlace'),
+                            const SizedBox(width: 6),
+                            opcion(
+                                ModoAlta.chordPro,
+                                Icons.description_outlined,
+                                'Pegar ChordPro',
+                                'Archivo .cho'),
+                            const SizedBox(width: 6),
+                            opcion(ModoAlta.cero, Icons.edit_outlined,
+                                'Desde cero', 'Escribe tú')
+                          ])),
+                      if (_importando) const LinearProgressIndicator()
                     ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _bpmController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'BPM'),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _compasController,
-                      decoration: const InputDecoration(
-                        labelText: 'Compás',
-                        hintText: '4/4',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text('Género', style: tema.textTheme.labelLarge),
-              const SizedBox(height: 8),
-              StreamBuilder<List<Ritmo>>(
-                stream: context.read<Repositorio<Ritmo>>().watchAll(),
-                builder: (context, snapshot) {
-                  final generos = [...snapshot.data ?? const <Ritmo>[]]
-                    ..sort((a, b) => a.nombre.compareTo(b.nombre));
-                  return Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final genero in generos)
-                        ChipGenero(
-                          nombre: genero.nombre,
-                          color: colorDeGenero(generos, genero.id),
-                          seleccionado: _ritmoId == genero.id,
-                          onTap: () => setState(
-                            () => _ritmoId = _ritmoId == genero.id ? null : genero.id,
-                          ),
-                        ),
-                      ActionChip(
-                        avatar: const Icon(Icons.add, size: 18),
-                        label: const Text('Nuevo'),
-                        onPressed: () => _agregarGenero(
-                          context.read<Repositorio<Ritmo>>(),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 28),
-              const EncabezadoSeccion('ETIQUETAS'),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final etiqueta in _etiquetas)
-                    Chip(
-                      label: Text(etiqueta),
-                      onDeleted: () => setState(() => _etiquetas.remove(etiqueta)),
-                    ),
-                  SizedBox(
-                    width: 140,
-                    child: TextField(
-                      controller: _etiquetaController,
-                      decoration: const InputDecoration(hintText: '+ etiqueta'),
-                      onSubmitted: (_) => _agregarEtiqueta(),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 28),
-              const EncabezadoSeccion('LETRA Y ACORDES *'),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                focusNode: _focoLetra,
-                onPressed: _abrirEditorSimple,
-                icon: const Icon(Icons.edit_outlined),
-                label: Text(
-                  _contenidoChordPro.trim().isEmpty
-                      ? 'Escribir letra y acordes'
-                      : 'Editar letra y acordes (cargado)',
-                ),
-              ),
-              if (_faltaLetra && _contenidoChordPro.trim().isEmpty)
-                const ErrorCampo('Falta cargar la letra y los acordes'),
-              const SizedBox(height: 8),
-              Center(
-                child: TextButton(
-                  onPressed: _abrirEditorChordPro,
-                  child: const Text('¿Ya tienes el archivo ChordPro? Pegarlo'),
-                ),
-              ),
-              const SizedBox(height: 28),
-              FilledButton(
-                onPressed: _guardando ? null : _guardar,
-                child: _guardando
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.4),
-                      )
-                    : Text(_editando ? 'Guardar cambios' : 'Guardar alabanza'),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '* obligatorio',
-                textAlign: TextAlign.center,
-                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Se descarga una copia local automáticamente.',
-                textAlign: TextAlign.center,
-                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
+                    etiqueta('Título *'),
+                    TextField(
+                        controller: _tituloController,
+                        focusNode: _tituloController.foco,
+                        onChanged: (valor) => setState(() {
+                              _tituloTocado = true;
+                            }),
+                        decoration: _tituloController.decorar(caja().copyWith(
+                            errorText: _tituloTocado &&
+                                    _tituloController.text.trim().isEmpty
+                                ? 'Falta el título'
+                                : null))),
+                    etiqueta('Artista o ministerio'),
+                    TextField(
+                        controller: _artistaController,
+                        decoration: caja('Ej. Miel San Marcos')),
+                    Row(children: [
+                      dato(
+                          'Tono',
+                          InkWell(
+                              onTap: () => _tonoNuevo(),
+                              child: InputDecorator(
+                                  decoration: caja(),
+                                  child: Row(children: [
+                                    Expanded(
+                                        child: Text(_tono,
+                                            style: TextStyle(
+                                                fontSize: 17,
+                                                fontWeight: FontWeight.w800,
+                                                color: AppTheme.colorAcorde(
+                                                    tema.brightness)))),
+                                    const Icon(Icons.expand_more, size: 18)
+                                  ]))),
+                          flex: 12),
+                      const SizedBox(width: 8),
+                      dato(
+                          'BPM',
+                          TextField(
+                              controller: _bpmController,
+                              keyboardType: TextInputType.number,
+                              decoration: caja())),
+                      const SizedBox(width: 8),
+                      dato(
+                          'Compás',
+                          TextField(
+                              controller: _compasController,
+                              decoration: caja('4/4')))
+                    ]),
+                    Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                            onPressed: _elegirTono,
+                            child:
+                                const Text('¿No sabes el tono? Detectarlo'))),
+                    etiqueta('Género'),
+                    StreamBuilder<List<Ritmo>>(
+                        stream: repo.watchAll(),
+                        builder: (context, snapshot) {
+                          final generos = [...?snapshot.data]
+                            ..sort((a, b) => a.nombre.compareTo(b.nombre));
+                          return Wrap(children: [
+                            for (final g in generos)
+                              ficha(
+                                  g.nombre,
+                                  _ritmoId == g.id,
+                                  () => setState(() => _ritmoId =
+                                      _ritmoId == g.id ? null : g.id),
+                                  punto: colorDeGenero(generos, g.id),
+                                  suave: true),
+                            ficha('+ Nuevo', false, () => _agregarGenero(repo))
+                          ]);
+                        }),
+                    etiqueta('Etiquetas'),
+                    InputDecorator(
+                        decoration: caja(),
+                        child: Wrap(spacing: 6, children: [
+                          for (final e in _etiquetas)
+                            InputChip(
+                                label: Text(e),
+                                onDeleted: () =>
+                                    setState(() => _etiquetas.remove(e))),
+                          SizedBox(
+                              width: 175,
+                              child: TextField(
+                                  controller: _etiquetaController,
+                                  onSubmitted: (_) => _agregarEtiqueta(),
+                                  decoration: const InputDecoration.collapsed(
+                                      hintText: 'Agregar etiqueta…')))
+                        ])),
+                    etiqueta('Letra y acordes *'),
+                    Focus(
+                        focusNode: _focoLetra,
+                        child: Punteado(Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(children: [
+                              if (!letra) ...[
+                                const Text('Todavía no hay letra',
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.bold)),
+                                const Text(
+                                    'Escribe la letra y toca cada palabra para ponerle su acorde.',
+                                    textAlign: TextAlign.center)
+                              ] else ...[
+                                vistaPreviaAlabanza(previa, limite: 2),
+                                if (previa.secciones.length > 2)
+                                  Opacity(
+                                      opacity: .6,
+                                      child: TextButton(
+                                          onPressed: _abrirEditorSimple,
+                                          child: const Text('Ver más')))
+                              ],
+                              if (_faltaLetra && !letra)
+                                Text('Falta la letra',
+                                    style: TextStyle(color: c.error)),
+                              FilledButton.tonal(
+                                  onPressed: _abrirEditorSimple,
+                                  child: Text(letra
+                                      ? 'Editar letra y acordes'
+                                      : 'Escribir letra y acordes'))
+                            ])))),
+                    if (_editando)
+                      TextButton(
+                          onPressed: _abrirEditorChordPro,
+                          child: const Text('Editar ChordPro'))
+                  ])),
+              Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(children: [
+                    SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: FilledButton(
+                            style: FilledButton.styleFrom(
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12))),
+                            onPressed: guardar,
+                            child: const Text('Guardar alabanza'))),
+                    const SizedBox(height: 4),
+                    Text('Queda disponible sin internet en tu equipo.',
+                        style:
+                            TextStyle(fontSize: 12, color: c.onSurfaceVariant))
+                  ]))
+            ]))));
   }
 }
