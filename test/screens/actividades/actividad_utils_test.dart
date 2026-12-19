@@ -1,3 +1,4 @@
+import 'package:app_alabanzas/screens/actividades/vista_rapida.dart';
 import 'package:flutter/material.dart';
 import 'package:app_alabanzas/core/formato_fecha.dart';
 import 'package:app_alabanzas/services/chordpro/chordpro_parser.dart';
@@ -91,5 +92,35 @@ void main() {
     expect(texto, contains('ADORACIÓN\n1. Medley — C (canta David)'));
     expect(texto, contains('· Uno (C) · Dos (D)'));
     expect(texto, isNot(contains('FINAL')));
+  });
+
+  test('Vista rápida ignora versos vacíos, reinicia por parte y conserva repeticiones', () {
+    final tema = ChordProParser.parse('''{part: A}
+{sov: Verso 4}
+[G]Voz
+{eov}
+{part: B}
+{sov: Intro}
+{eov}
+{sov: Verso 8}
+{eov}
+{sov: Verso 9}
+[C]Primera
+{eov}
+{sov: Verso 10}
+[D]Segunda
+{eov}
+{soc}
+Voz
+{eoc}
+{soc}
+Voz
+{eoc}
+{sov: Outro}
+{eov}
+{sov: Verso 13}
+{eov}''');
+    expect(estructura(tema, 'A'), 'Verso 1');
+    expect(estructura(tema, 'B'), 'Intro · Verso 1 · Verso 2 · Coro ×2 · Outro');
   });
 }

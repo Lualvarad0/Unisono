@@ -61,6 +61,16 @@ void main() {
           await t.tap(find.text('Asignar'));
           await t.pumpAndSettle();
           expect(find.text('¿Quién canta?'), findsOneWidget);
+          expect(t.getSize(find.byType(BottomSheet)).height, lessThan(540));
+          expect(find.text('Guardar').hitTestable(), findsOneWidget);
+          if (tema == Brightness.dark) {
+            final temaHoja = Theme.of(t.element(find.text('Cancelar')));
+            final color = temaHoja.colorScheme.primary;
+            expect(
+                (color.computeLuminance() + 0.05) /
+                    (temaHoja.colorScheme.surfaceContainerHigh.computeLuminance() + 0.05),
+                greaterThan(4.5));
+          }
         }
       });
     }

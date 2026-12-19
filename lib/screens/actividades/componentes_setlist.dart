@@ -5,6 +5,8 @@ import '../../core/theme/app_theme.dart';
 import '../../models/bloque_setlist.dart';
 import '../../models/ritmo.dart';
 
+export '../../core/theme/tema_setlist.dart';
+
 Color azulSetlist(BuildContext context) => AppTheme.colorAcorde(Theme.of(context).brightness);
 
 class PuntoBloque extends StatelessWidget {

@@ -189,7 +189,8 @@ class DetalleSetlist extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TemaSetlist(child: Builder(builder: _contenido));
+  Widget _contenido(BuildContext context) {
     final tema = Theme.of(context);
     final colores = tema.colorScheme;
     final azul = azulSetlist(context);

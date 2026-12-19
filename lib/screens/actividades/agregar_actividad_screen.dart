@@ -203,8 +203,9 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
         showDragHandle: true,
         useSafeArea: true,
         isScrollControlled: true,
-        builder: (_) => BloquesSetlistSheet(
-            datos: _datos, ritmos: d.ritmos, plantillas: d.plantillas, plantilla: _plantilla));
+        builder: (_) => TemaSetlist(
+            child: BloquesSetlistSheet(
+                datos: _datos, ritmos: d.ritmos, plantillas: d.plantillas, plantilla: _plantilla)));
     if (resultado == null || !mounted) return;
     setState(() {
       _datos = resultado.datos;
@@ -245,7 +246,8 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<_DatosFormulario>(
+  Widget build(BuildContext context) => TemaSetlist(child: Builder(builder: _contenido));
+  Widget _contenido(BuildContext context) => FutureBuilder<_DatosFormulario>(
       future: _futuro,
       builder: (context, snap) {
         final d = snap.data;

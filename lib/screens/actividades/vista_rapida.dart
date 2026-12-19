@@ -16,6 +16,8 @@ import '../../models/chordpro/chordpro_modelo.dart';
 
 enum AccionRapida { elegir, editar, quitar }
 
+final _verso = RegExp(r'^Verso(?:\s+\d+)?$', caseSensitive: false);
+
 String estructura(CancionChordPro contenido, String? parte) {
   final lineas = <String>[];
   for (final b in armarBloques(contenido)) {
@@ -25,6 +27,13 @@ String estructura(CancionChordPro contenido, String? parte) {
       BloqueRepeticion() => b.seccion
     };
     if (s.parte != parte) continue;
+    // LaCuerda puede dejar versos vacíos con números globales entre partes.
+    // Conservamos marcadores musicales explícitos, como Intro o Interludio.
+    if (parte != null &&
+        b is BloqueSeccionVacia &&
+        (s.etiqueta.trim().isEmpty || _verso.hasMatch(s.etiqueta.trim()))) {
+      continue;
+    }
     final texto = s.etiqueta.isEmpty ? 'Verso' : s.etiqueta;
     if (b is BloqueRepeticion && b.consecutivas != null && lineas.isNotEmpty) {
       lineas.last = '$texto ×${b.consecutivas}';
@@ -57,7 +66,7 @@ Future<AccionRapida?> vistaRapida(
       ? origen.localToGlobal(Offset.zero) & origen.size
       : null;
   final resultado = await showDialog<String>(
-      context: context,
+      context: nav.context,
       useSafeArea: false,
       builder: (ctx) {
         final tema = Theme.of(ctx);

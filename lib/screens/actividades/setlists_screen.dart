@@ -56,7 +56,8 @@ class _SetlistsScreenState extends State<SetlistsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<Miembro?>(
+  Widget build(BuildContext context) => TemaSetlist(child: Builder(builder: _contenido));
+  Widget _contenido(BuildContext context) => FutureBuilder<Miembro?>(
       future: _yo,
       builder: (context, yo) {
         final miembro = yo.data;

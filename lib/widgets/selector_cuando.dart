@@ -1,3 +1,4 @@
+import '../core/theme/tema_setlist.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/formato_fecha.dart';
@@ -10,8 +11,9 @@ Future<DateTime?> elegirCuando(BuildContext context,
         bool empezarEnHora = false}) =>
     _abrir(
         context,
-        _Cuando(inicial, diasConActividad.map(DateUtils.dateOnly).toSet(), horasFrecuentes,
-            empezarEnHora));
+        TemaSetlist(
+            child: _Cuando(inicial, diasConActividad.map(DateUtils.dateOnly).toSet(),
+                horasFrecuentes, empezarEnHora)));
 Future<DateTime?> elegirFecha(BuildContext context,
         {required DateTime inicial, required DateTime desde, required DateTime hasta}) =>
     _abrir(context, _Cuando(inicial, const {}, const [], false, desde: desde, hasta: hasta));
@@ -212,7 +214,7 @@ class _CuandoState extends State<_Cuando> {
                                   color: !habilitado
                                       ? Theme.of(context).disabledColor
                                       : elegido
-                                          ? Colors.white
+                                          ? colores.onPrimary
                                           : d == hoy
                                               ? azul
                                               : d.isBefore(hoy)
@@ -227,7 +229,7 @@ class _CuandoState extends State<_Cuando> {
                                     width: 5,
                                     decoration: BoxDecoration(
                                         shape: BoxShape.circle,
-                                        color: elegido ? Colors.white : azul)))
+                                        color: elegido ? colores.onPrimary : azul)))
                         ]))));
           }),
       if (!solo)
@@ -242,8 +244,8 @@ class _CuandoState extends State<_Cuando> {
     final pm = valor.hour >= 12;
     Widget periodo(bool tarde) => ChoiceChip(
         showCheckmark: false,
-        label:
-            Text(tarde ? 'PM' : 'AM', style: TextStyle(color: tarde == pm ? Colors.white : null)),
+        label: Text(tarde ? 'PM' : 'AM',
+            style: TextStyle(color: tarde == pm ? Theme.of(context).colorScheme.onPrimary : null)),
         selectedColor: Theme.of(context).colorScheme.primary,
         selected: pm == tarde,
         onSelected: (_) =>

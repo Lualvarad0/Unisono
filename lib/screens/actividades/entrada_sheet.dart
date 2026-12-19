@@ -23,14 +23,14 @@ class CatalogoSetlist {
   Future<void> abrir(BuildContext context, BorradorSetlist datos, VoidCallback cambiar,
       {BloqueSetlist? bloque, int? indice}) async {
     await showModalBottomSheet<void>(
-        context: context,
+        context: Navigator.of(context).context,
         useSafeArea: true,
         isScrollControlled: true,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .92),
-        builder: (_) => _Entrada(this, datos, cambiar, bloque, indice));
+        builder: (_) => TemaSetlist(child: _Entrada(this, datos, cambiar, bloque, indice)));
   }
 }
 
@@ -201,80 +201,94 @@ class _EntradaState extends State<_Entrada> {
         top: false,
         child: Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.viewInsetsOf(context).bottom + 8),
-            child: Column(children: [
-              Expanded(
-                  child: ListView(controller: scroll, children: [
-                Row(children: [
-                  if (b != null) ...[PuntoBloque(b, cat.ritmos), const SizedBox(width: 8)],
-                  Expanded(
-                      child: Text(
-                          edita
-                              ? 'Editar alabanza'
-                              : b == null
-                                  ? 'Agregar al setlist'
-                                  : 'Agregar a ${b.nombre}',
-                          style: tema.textTheme.titleLarge))
-                ]),
-                if (edita)
-                  Text(c?.titulo ?? 'Alabanza no disponible')
-                else ...[
-                  if (filtro) const Text('Mostrando solo el género del bloque'),
-                  const SizedBox(height: 12),
-                  TextField(
-                      controller: consulta,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.search),
-                          hintText: 'Buscar en ${filtro ? genero : "el repertorio"}')),
-                  if (b != null && b.ritmoIds.isNotEmpty)
-                    Wrap(spacing: 6, children: [
-                      ChoiceChip(
-                          label: Text(genero),
-                          selected: filtro,
-                          onSelected: (_) => setState(() => filtro = true)),
-                      ChoiceChip(
-                          label: const Text('Ver todo el repertorio'),
-                          selected: !filtro,
-                          onSelected: (_) => setState(() => filtro = false))
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(
+                  child: ListView(
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      controller: scroll,
+                      children: [
+                    Row(children: [
+                      if (b != null) ...[PuntoBloque(b, cat.ritmos), const SizedBox(width: 8)],
+                      Expanded(
+                          child: Text(
+                              edita
+                                  ? 'Editar alabanza'
+                                  : b == null
+                                      ? 'Agregar al setlist'
+                                      : 'Agregar a ${b.nombre}',
+                              style: tema.textTheme.titleLarge))
                     ]),
-                  if (resultados.isEmpty) const Text('No hay coincidencias'),
-                  SizedBox(
-                      height: MediaQuery.sizeOf(context).height * .28,
-                      child: ListView.builder(
-                          primary: false,
-                          itemCount: resultados.length,
-                          itemBuilder: (_, i) => fila(resultados[i])))
-                ],
-                const SizedBox(height: 12),
-                Text('¿Quién canta?', style: tema.textTheme.titleMedium),
-                Wrap(spacing: 6, children: [
-                  ficha('', 'Sin asignar'),
-                  for (final m in voces) ficha(m.id, m.nombreCompleto)
-                ]),
-                if (c != null) ...[
-                  Text('Tono para este día', style: tema.textTheme.titleMedium),
-                  Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    Text('Original ${c.tonoOriginal} · ${tono >= 0 ? "+" : ""}$tono semitonos'),
-                    SelectorTonalidad(
-                        tamanoBoton: 44,
-                        tono: transponerTono(c.tonoOriginal, tono),
-                        onBajar: () => setState(() => tono--),
-                        onSubir: () => setState(() => tono++))
-                  ]),
-                  if (previo != null)
-                    TextButton(
-                        onPressed: () => setState(() => tono = previo),
-                        child: Text(
-                            'Usar el tono de la última vez que ${cat.miembros.where((m) => m.id == cantante).firstOrNull?.nombre ?? "el cantante"} la cantó (${transponerTono(c.tonoOriginal, previo)})')),
-                  if (anterior != null)
-                    SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                            'Enganchar con la anterior (${cat.buscar(anterior!.cancionId)?.titulo ?? "Sin título"})'),
-                        value: enlace,
-                        onChanged: (v) => setState(() => unir = v))
-                ],
-              ])),
+                    if (edita)
+                      Padding(
+                          padding: const EdgeInsets.only(top: 4, bottom: 6),
+                          child: Text(c?.titulo ?? 'Alabanza no disponible',
+                              style: tema.textTheme.bodyLarge
+                                  ?.copyWith(color: colores.onSurfaceVariant)))
+                    else ...[
+                      if (filtro) const Text('Mostrando solo el género del bloque'),
+                      const SizedBox(height: 12),
+                      TextField(
+                          controller: consulta,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.search),
+                              hintText: 'Buscar en ${filtro ? genero : "el repertorio"}')),
+                      if (b != null && b.ritmoIds.isNotEmpty)
+                        Wrap(spacing: 6, children: [
+                          ChoiceChip(
+                              label: Text(genero),
+                              selected: filtro,
+                              onSelected: (_) => setState(() => filtro = true)),
+                          ChoiceChip(
+                              label: const Text('Ver todo el repertorio'),
+                              selected: !filtro,
+                              onSelected: (_) => setState(() => filtro = false))
+                        ]),
+                      if (resultados.isEmpty) const Text('No hay coincidencias'),
+                      ConstrainedBox(
+                          constraints:
+                              BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .28),
+                          child: ListView.builder(
+                              shrinkWrap: true,
+                              padding: EdgeInsets.zero,
+                              primary: false,
+                              itemCount: resultados.length,
+                              itemBuilder: (_, i) => fila(resultados[i])))
+                    ],
+                    const SizedBox(height: 12),
+                    Text('¿Quién canta?', style: tema.textTheme.titleMedium),
+                    Wrap(spacing: 6, children: [
+                      ficha('', 'Sin asignar'),
+                      for (final m in voces) ficha(m.id, m.nombreCompleto)
+                    ]),
+                    if (c != null) ...[
+                      const SizedBox(height: 12),
+                      Text('Tono para este día', style: tema.textTheme.titleMedium),
+                      Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                        Text(
+                            'Original ${c.tonoOriginal} · ${tono >= 0 ? "+" : ""}$tono ${tono.abs() == 1 ? "semitono" : "semitonos"}'),
+                        SelectorTonalidad(
+                            tamanoBoton: 44,
+                            tono: transponerTono(c.tonoOriginal, tono),
+                            onBajar: () => setState(() => tono--),
+                            onSubir: () => setState(() => tono++))
+                      ]),
+                      if (previo != null)
+                        TextButton(
+                            onPressed: () => setState(() => tono = previo),
+                            child: Text(
+                                'Usar el tono de la última vez que ${cat.miembros.where((m) => m.id == cantante).firstOrNull?.nombre ?? "el cantante"} la cantó (${transponerTono(c.tonoOriginal, previo)})')),
+                      if (anterior != null)
+                        SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                                'Enganchar con la anterior (${cat.buscar(anterior!.cancionId)?.titulo ?? "Sin título"})'),
+                            value: enlace,
+                            onChanged: (v) => setState(() => unir = v))
+                    ],
+                  ])),
+              const SizedBox(height: 16),
               if (aviso != null) Semantics(liveRegion: true, child: Chip(label: Text(aviso!))),
               Row(children: [
                 Expanded(
