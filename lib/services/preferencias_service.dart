@@ -38,6 +38,11 @@ extension TamanoLetraEscala on TamanoLetra {
 /// disparar un cambio sin escuchar.
 class PreferenciasService extends ChangeNotifier {
   PreferenciasService(this._prefs);
+  int get ordenRepertorio=>_prefs.getInt('orden_repertorio')??0;
+  Future<void> cambiarOrdenRepertorio(int valor) async {
+    await _prefs.setInt('orden_repertorio', valor);
+    notifyListeners();
+  }
 
   final SharedPreferences _prefs;
 

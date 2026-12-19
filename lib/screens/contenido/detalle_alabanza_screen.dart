@@ -1065,3 +1065,47 @@ class _BotonBarraInferior extends StatelessWidget {
     );
   }
 }
+
+/// Comparte las fichas, repeticiones y líneas de la vista de lectura sin acciones de notas.
+Widget vistaPreviaAlabanza(CancionChordPro cancion, {int? limite}) {
+  final partes = CancionChordPro(
+    secciones: cancion.secciones
+        .take(limite ?? cancion.secciones.length)
+        .toList(),
+  );
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final bloque in armarBloques(partes))
+        switch (bloque) {
+          BloqueRepeticion(:final seccion, :final consecutivas) =>
+            _FilaRepeticion(seccion: seccion, consecutivas: consecutivas),
+          BloqueSeccionVacia() => const SizedBox.shrink(),
+          BloqueSeccion(:final seccion, :final soloAcordes) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    seccion.etiqueta,
+                    if (seccion.tonoBase != null) 'Tono ${seccion.tonoBase}',
+                  ].join(' · '),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                if (soloAcordes)
+                  _FichasAcorde(seccion: seccion, escala: 1)
+                else
+                  for (final linea in seccion.lineas)
+                    LineaChordProWidget(
+                      linea: linea,
+                      mostrarAcordes: true,
+                      escala: 1,
+                    ),
+              ],
+            ),
+          ),
+        },
+    ],
+  );
+}
