@@ -1,3 +1,4 @@
+import 'package:app_alabanzas/services/conectividad_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -124,6 +125,10 @@ class _ProveedoresDeEquipoState extends State<_ProveedoresDeEquipo> {
         return MultiProvider(
           providers: [
             Provider<Equipo>.value(value: snapshot.data!),
+            Provider<ConectividadService>(
+              key: ValueKey(equipoId),
+              create: (_) => ConectividadService(equipoId: equipoId),
+            ),
             Provider<Repositorio<Ritmo>>(
               create: (_) => RitmoRepository(equipoId: equipoId),
             ),

@@ -82,6 +82,7 @@ class AppTheme {
             surfaceContainerHigh: Color(0xFF232327),
             surfaceContainerHighest: Color(0xFF29292E),
             outline: Color(0xFF525258),
+            outlineVariant: Color(0xFF35353B),
           )
         : const ColorScheme.light(
             primary: acento,
@@ -98,6 +99,7 @@ class AppTheme {
             surfaceContainerHigh: Color(0xFFEAEAEC),
             surfaceContainerHighest: Color(0xFFE4E4E7),
             outline: Color(0xFFC7C7CD),
+            outlineVariant: Color(0xFFDFDFE5),
           );
 
     final textTheme = GoogleFonts.interTextTheme(

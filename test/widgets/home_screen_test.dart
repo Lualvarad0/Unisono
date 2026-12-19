@@ -33,9 +33,10 @@ class _Sesion extends Fake implements AutenticacionService {
 
 class _Red extends Fake implements ConectividadService {
   _Red(this.enLinea);
-  final bool enLinea;
+  final bool? enLinea;
   @override
-  Stream<bool> watchEnLinea() => Stream.value(enLinea);
+  Stream<bool> watchEnLinea() =>
+      enLinea == null ? Stream.error(StateError('Consulta rechazada')) : Stream.value(enLinea!);
 }
 
 void main() {
@@ -48,8 +49,9 @@ void main() {
           ..addFont(fuente.readAsBytes().then((bytes) => ByteData.sublistView(bytes))))
         .load();
   });
-  for (final oscuro in [false, true]) {
-    testWidgets('Inicio a 360 px con tres entradas y texto ampliado, oscuro=$oscuro', (t) async {
+  for (final estado in <bool?>[true, false, null]) {
+    final oscuro = estado != true;
+    testWidgets('Inicio a 360 px con tres entradas y texto ampliado, conexión=$estado', (t) async {
       t.view.physicalSize = const Size(360, 800);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.resetPhysicalSize);
@@ -58,7 +60,7 @@ void main() {
       await t.pumpWidget(MultiProvider(
           providers: [
             Provider<AutenticacionService>.value(value: _Sesion()),
-            Provider<ConectividadService>.value(value: _Red(!oscuro)),
+            Provider<ConectividadService>.value(value: _Red(estado)),
             Provider<Equipo>.value(
                 value: const Equipo(id: '1', nombre: 'Equipo', codigo: 'A', creadoPorUid: 'u')),
             _lista<Artista>([]),
@@ -89,7 +91,13 @@ void main() {
                       child:
                           HomeScreen(onRepertorio: () {}, onModoEnVivo: () => enVivo = true))))));
       await t.pumpAndSettle();
-      expect(find.text(oscuro ? 'Sin conexión · offline listo' : 'Al día'), findsOneWidget);
+      expect(
+          find.text(estado == null
+              ? 'Estado no disponible'
+              : oscuro
+                  ? 'Sin conexión · offline listo'
+                  : 'Al día'),
+          findsOneWidget);
       expect(find.text('Canta Daniel'), findsNWidgets(3));
       expect(find.text('E'), findsNWidgets(3));
       expect(t.getTopLeft(find.text('Alabanza 0').first).dy,

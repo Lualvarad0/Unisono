@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:app_alabanzas/core/firestore/equipo_collections.dart';
 
 /// Si hay conexión a internet o no — sin agregar un paquete aparte
 /// (`connectivity_plus`, etc.): Firestore ya sabe distinguir "esta
@@ -12,11 +12,15 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// del disco?", que es la definición de "en línea" que le importa a una
 /// app offline-first como esta.
 class ConectividadService {
+  ConectividadService({required String equipoId}) : _equipoId = equipoId;
+
+  final String _equipoId;
+
   Stream<bool> watchEnLinea() {
-    return FirebaseFirestore.instance
-        .collection('ritmos')
+    return coleccionDeEquipo(_equipoId, 'ritmos')
         .limit(1)
         .snapshots(includeMetadataChanges: true)
-        .map((snapshot) => !snapshot.metadata.isFromCache);
+        .map((snapshot) => !snapshot.metadata.isFromCache)
+        .distinct();
   }
 }

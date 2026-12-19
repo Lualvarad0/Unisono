@@ -6,7 +6,6 @@ import 'package:app_alabanzas/core/theme/app_theme.dart';
 import 'package:app_alabanzas/services/actualizacion_service.dart';
 import 'package:app_alabanzas/services/autenticacion_service.dart';
 import 'package:app_alabanzas/services/firestore_service.dart';
-import 'package:app_alabanzas/services/conectividad_service.dart';
 import 'package:app_alabanzas/services/foto_perfil_service.dart';
 import 'package:app_alabanzas/services/preferencias_service.dart';
 import 'package:app_alabanzas/services/sync_local/conexion_local_service.dart';
@@ -85,7 +84,6 @@ class _AppConProviders extends StatelessWidget {
         Provider<ActualizacionService>(create: (_) => ActualizacionService()),
         ChangeNotifierProvider<PreferenciasService>.value(value: preferencias),
         Provider<FotoPerfilService>(create: (_) => FotoPerfilService()),
-        Provider<ConectividadService>(create: (_) => ConectividadService()),
         Provider<ConexionLocalService>(create: (_) => ConexionLocalService()),
         Provider<EquipoRepository>(create: (_) => EquipoRepository()),
         Provider<UsuarioEquipoRepository>(create: (_) => UsuarioEquipoRepository()),

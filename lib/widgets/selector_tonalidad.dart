@@ -1,3 +1,4 @@
+import 'package:app_alabanzas/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 /// Pastilla "− G +" para transportar de a un semitono — reemplaza tanto
@@ -56,7 +57,7 @@ class SelectorTonalidad extends StatelessWidget {
               textAlign: TextAlign.center,
               style: estiloTono ??
                   tema.textTheme.titleMedium?.copyWith(
-                    color: tema.colorScheme.primary,
+                    color: AppTheme.colorAcorde(tema.brightness),
                     fontWeight: FontWeight.w700,
                   ),
             ),
@@ -94,7 +95,10 @@ class _BotonTono extends StatelessWidget {
       tooltip: tooltip,
       onPressed: onPressed,
       style: IconButton.styleFrom(
-        backgroundColor: tema.colorScheme.surfaceContainer,
+        foregroundColor: tema.colorScheme.onSurface,
+        backgroundColor: tema.brightness == Brightness.dark
+            ? AppTheme.fichaAcordeOscuro
+            : tema.colorScheme.surfaceContainer,
         minimumSize: Size.square(tamano),
         shape: const CircleBorder(),
       ),
