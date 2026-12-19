@@ -61,8 +61,7 @@ class _CalendarioMensualState extends State<CalendarioMensual> {
     // DateTime.weekday: lunes = 1 ... domingo = 7 — se resta 1 para que la
     // grilla arranque en lunes, no en domingo.
     final offsetInicial = primerDiaDelMes.weekday - 1;
-    final diasEnElMes =
-        DateTime(_mesMostrado.year, _mesMostrado.month + 1, 0).day;
+    final diasEnElMes = DateTime(_mesMostrado.year, _mesMostrado.month + 1, 0).day;
     final totalCeldas = ((offsetInicial + diasEnElMes) / 7).ceil() * 7;
 
     return Card(
@@ -79,11 +78,10 @@ class _CalendarioMensualState extends State<CalendarioMensual> {
                   tooltip: 'Mes anterior',
                   onPressed: () => _cambiarMes(-1),
                 ),
-                Text(
-                  '${_nombresMes[_mesMostrado.month - 1]} ${_mesMostrado.year}',
-                  style: tema.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
+                Flexible(
+                    child: Text('${_nombresMes[_mesMostrado.month - 1]} ${_mesMostrado.year}',
+                        style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                        textAlign: TextAlign.center)),
                 IconButton(
                   icon: const Icon(Icons.chevron_right),
                   tooltip: 'Mes siguiente',
@@ -114,7 +112,7 @@ class _CalendarioMensualState extends State<CalendarioMensual> {
               itemCount: totalCeldas,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 7,
-                mainAxisExtent: 40,
+                mainAxisExtent: 44,
               ),
               itemBuilder: (context, indice) {
                 final numeroDia = indice - offsetInicial + 1;
@@ -127,8 +125,7 @@ class _CalendarioMensualState extends State<CalendarioMensual> {
                   numeroDia,
                 );
                 final esHoy = _mismoDia(dia, hoy);
-                final tieneActividad = widget.diasConActividad
-                    .any((d) => _mismoDia(d, dia));
+                final tieneActividad = widget.diasConActividad.any((d) => _mismoDia(d, dia));
 
                 return InkWell(
                   borderRadius: BorderRadius.circular(999),
@@ -137,12 +134,9 @@ class _CalendarioMensualState extends State<CalendarioMensual> {
                     margin: const EdgeInsets.all(2),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: esHoy
-                          ? tema.colorScheme.primary.withValues(alpha: 0.16)
-                          : null,
-                      border: esHoy
-                          ? Border.all(color: tema.colorScheme.primary, width: 1.2)
-                          : null,
+                      color: esHoy ? tema.colorScheme.primary.withValues(alpha: 0.16) : null,
+                      border:
+                          esHoy ? Border.all(color: tema.colorScheme.primary, width: 1.2) : null,
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -161,9 +155,7 @@ class _CalendarioMensualState extends State<CalendarioMensual> {
                           margin: const EdgeInsets.only(top: 2),
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: tieneActividad
-                                ? AppTheme.acento
-                                : Colors.transparent,
+                            color: tieneActividad ? AppTheme.acento : Colors.transparent,
                           ),
                         ),
                       ],
