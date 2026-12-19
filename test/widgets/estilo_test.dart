@@ -21,6 +21,8 @@ void main() {
     await t.pumpWidget(envolver(const FranjaOndas(child: SizedBox())));
     await t.pump();
     expect(t.hasRunningAnimations, isTrue);
+    // Desmonta para no dejar el ticker real corriendo al terminar el test.
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('EcualizadorAnimado no anima con "reducir animaciones" del sistema', (t) async {
@@ -39,6 +41,8 @@ void main() {
     await t.pumpWidget(envolver(const EcualizadorAnimado()));
     await t.pump();
     expect(t.hasRunningAnimations, isTrue);
+    // Desmonta para no dejar el ticker real corriendo al terminar el test.
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('PuntoEnVivo no anima con "reducir animaciones" del sistema', (t) async {
