@@ -22,6 +22,9 @@ import 'package:app_alabanzas/services/conectividad_service.dart';
 import 'package:app_alabanzas/widgets/calendario_mensual.dart';
 import 'package:app_alabanzas/models/ritmo.dart';
 import 'package:app_alabanzas/widgets/tira_semana.dart';
+import 'package:app_alabanzas/widgets/estilo/franja_ondas.dart';
+import 'package:app_alabanzas/widgets/estilo/punto_en_vivo.dart';
+import 'package:app_alabanzas/core/formato_fecha.dart';
 
 /// Resumen del equipo, la próxima actividad y el repertorio reciente.
 class HomeScreen extends StatelessWidget {
@@ -35,7 +38,7 @@ class HomeScreen extends StatelessWidget {
     // Madrugada (0-5) cae en "noches", no en "días" — a nadie le dicen
     // "buenos días" a las 2 de la mañana.
     if (hora < 6) return 'Buenas noches';
-    if (hora < 12) return 'Buenos días';
+    if (hora < 12) return 'Buenos días ☀️';
     if (hora < 19) return 'Buenas tardes';
     return 'Buenas noches';
   }
@@ -57,15 +60,17 @@ class HomeScreen extends StatelessWidget {
           _datos<Ritmo>(),
           _datos<Artista>(),
         ],
-        child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 20, children: [
-              _Encabezado(_saludo()),
-              _TarjetaProximoServicio(onModoEnVivo),
-              const _CalendarioDashboard(),
-              const _Accesos(),
-              _Recientes(onRepertorio)
-            ])));
+        child: ListView(padding: EdgeInsets.zero, children: [
+          FranjaOndas(child: _Franja(_saludo())),
+          Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 20, children: [
+                _TarjetaProximoServicio(onModoEnVivo),
+                const _CalendarioDashboard(),
+                const _Accesos(),
+                _Recientes(onRepertorio)
+              ]))
+        ]));
   }
 
   /// Una suscripción por colección, compartida entre las secciones.
@@ -101,37 +106,52 @@ class _Tarjeta extends StatelessWidget {
   }
 }
 
-class _Encabezado extends StatefulWidget {
-  const _Encabezado(this.saludo);
-  final String saludo;
-  @override
-  State<_Encabezado> createState() => _EncabezadoState();
+/// Próxima actividad futura, la misma que usa la tarjeta de "Próximo
+/// servicio" — se calcula acá también porque la franja necesita el
+/// nombre de la actividad para el título dinámico.
+Actividad? _proximaActividad(List<Actividad>? actividades, DateTime ahora) {
+  if (actividades == null) return null;
+  final proximas = actividades.where((a) => a.fecha.isAfter(ahora)).toList()
+    ..sort((a, b) => a.fecha.compareTo(b.fecha));
+  return proximas.firstOrNull;
 }
 
-class _EncabezadoState extends State<_Encabezado> {
+String _diaCapitalizado(DateTime fecha) {
+  final dia = diasSemana[fecha.weekday - 1];
+  return '${dia[0].toUpperCase()}${dia.substring(1)}';
+}
+
+/// "Hoy tocas en {actividad}" / "Mañana es {actividad}" / "{Domingo}
+/// tocas en {actividad}" / "No hay servicios programados" — según haya o
+/// no una próxima actividad, cuándo es, y si el usuario canta en ella.
+String _tituloFranja(Actividad? proxima, DateTime ahora, bool tocaUsuario) {
+  if (proxima == null) return 'No hay servicios programados';
+  final relativa = etiquetaRelativa(proxima.fecha, ahora);
+  final cuando =
+      relativa == 'Hoy' || relativa == 'Mañana' ? relativa : _diaCapitalizado(proxima.fecha);
+  return '$cuando ${tocaUsuario ? 'tocas en' : 'es'} ${proxima.nombre}';
+}
+
+class _Franja extends StatefulWidget {
+  const _Franja(this.saludo);
+  final String saludo;
+  @override
+  State<_Franja> createState() => _FranjaState();
+}
+
+class _FranjaState extends State<_Franja> {
   late final _enLinea = context.read<ConectividadService>().watchEnLinea();
 
   @override
   Widget build(BuildContext context) {
     final miembro = context.watch<Miembro?>();
-    final nombre = miembro?.nombreCompleto.trim() ?? '';
+    final nombre = miembro?.nombre.trim() ?? '';
     final foto = miembro?.fotoUrl;
-    final azul = ColoresAviso.of(context);
     final equipo = context.watch<Equipo>().nombre;
-    final datos = Row(children: [
-      CircleAvatar(
-          radius: 24,
-          backgroundColor: azul.infoSuave,
-          foregroundColor: azul.infoTexto,
-          foregroundImage: foto == null || foto.isEmpty ? null : NetworkImage(foto),
-          child: Text(nombre.isEmpty ? '?' : nombre.characters.first.toUpperCase())),
-      const SizedBox(width: 12),
-      Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.saludo, style: _secundario(context)),
-        Text(nombre, style: _titulo, maxLines: 2, overflow: TextOverflow.ellipsis)
-      ]))
-    ]);
+    final ahora = DateTime.now();
+    final proxima = _proximaActividad(context.watch<List<Actividad>?>(), ahora);
+    final tocaUsuario =
+        proxima != null && miembro != null && proxima.setlist.any((e) => e.cantanteId == miembro.id);
     final listo = context.watch<List<Cancion>?>() != null;
     return StreamBuilder<bool>(
         stream: _enLinea,
@@ -145,11 +165,9 @@ class _EncabezadoState extends State<_Encabezado> {
                   ? 'Sincronizando…'
                   : alDia
                       ? 'Al día'
-                      : 'Sin conexión · offline listo';
-          final c = Theme.of(context).colorScheme;
-          final color = alDia ? azul.exito : c.onSurfaceVariant;
-          final estado = InkWell(
-              borderRadius: BorderRadius.circular(22),
+                      : 'Sin conexión';
+          final pastilla = InkWell(
+              borderRadius: BorderRadius.circular(15),
               onTap: () => showModalBottomSheet<void>(
                   context: context,
                   builder: (_) => SafeArea(
@@ -170,50 +188,94 @@ class _EncabezadoState extends State<_Encabezado> {
                                         ? 'En línea'
                                         : 'Sin conexión'))
                       ]))),
-              child: SizedBox(
-                  height: 44,
-                  child: Center(
-                      widthFactor: 1,
-                      child: Container(
-                          height: 30,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(
-                              color: alDia ? azul.exitoSuave : c.surfaceContainerHigh,
-                              borderRadius: BorderRadius.circular(15)),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            if (sincronizando)
-                              SizedBox.square(
-                                  dimension: 14,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: color))
-                            else
-                              Icon(
-                                  snap.hasError
-                                      ? Icons.help_outline
-                                      : alDia
-                                          ? Icons.cloud_done_outlined
-                                          : Icons.cloud_off_outlined,
-                                  size: 16,
-                                  color: color),
-                            const SizedBox(width: 5),
-                            Flexible(
-                                child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(texto,
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: color))))
-                          ])))));
-          final debajo = !alDia && MediaQuery.sizeOf(context).width < 480;
+              child: Container(
+                  height: 30,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .16),
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: Colors.white.withValues(alpha: .3))),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (sincronizando)
+                      const SizedBox.square(
+                          dimension: 12,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    else if (snap.hasError)
+                      const Icon(Icons.help_outline, size: 14, color: Colors.white)
+                    else if (alDia)
+                      const PuntoEnVivo(tamano: 7)
+                    else
+                      Container(
+                          width: 7,
+                          height: 7,
+                          decoration:
+                              const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFF2B65A))),
+                    const SizedBox(width: 6),
+                    Flexible(
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(texto,
+                                style: const TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white))))
+                  ])));
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [Expanded(child: datos), if (!debajo) estado]),
-            Padding(
-                padding: const EdgeInsets.only(left: 60),
-                child: Text(equipo, style: _secundario(context))),
-            if (debajo) Align(alignment: Alignment.centerRight, child: estado)
+            const SizedBox(height: 4),
+            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              _Avatar(foto: foto, inicial: nombre.isEmpty ? '?' : nombre.characters.first.toUpperCase()),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(widget.saludo,
+                    style: const TextStyle(fontSize: 13, color: FranjaOndas.textoSecundario)),
+                Text(nombre,
+                    style: const TextStyle(
+                        fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis)
+              ])),
+              const SizedBox(width: 8),
+              pastilla
+            ]),
+            const SizedBox(height: 18),
+            Text(equipo, style: const TextStyle(fontSize: 13, color: FranjaOndas.textoSecundario)),
+            const SizedBox(height: 4),
+            Text(_tituloFranja(proxima, ahora, tocaUsuario),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 25, fontWeight: FontWeight.w800, color: Colors.white, height: 1.15))
           ]);
         });
   }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.foto, required this.inicial});
+  final String? foto;
+  final String inicial;
+  @override
+  Widget build(BuildContext context) {
+    final foto = this.foto;
+    if (foto != null && foto.isNotEmpty) {
+      return ClipOval(
+          child: Image.network(foto,
+              width: 46, height: 46, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _iniciales()));
+    }
+    return _iniciales();
+  }
+
+  Widget _iniciales() => Container(
+      width: 46,
+      height: 46,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Colors.white, Color(0xFFDCE6FF)])),
+      child: Text(inicial,
+          style: const TextStyle(color: Color(0xFF1F55D0), fontWeight: FontWeight.w800, fontSize: 18)));
 }
 
 class _CalendarioDashboard extends StatelessWidget {
