@@ -15,6 +15,33 @@ const _fuente = '''
 ''';
 
 void main() {
+  test('Partes, alias, transporte e ida y vuelta', () {
+    final tema = ChordProParser.parse('''{part: Una}
+{sov: Intro}
+{key: C}
+[C] ([G]) x2
+{eov}
+{soc}
+[C]Voz
+{eoc}
+{parte: Dos}
+[D]Otra
+{medley: Una}
+Vuelve''');
+    expect(tema.esMedley, isTrue);
+    expect(tema.partes, ['Una', 'Dos']);
+    expect(tema.transponer(2).secciones.map((s) => s.parte), ['Una', 'Una', 'Dos', 'Una']);
+    expect(tema.toChordPro(), contains('{part: Dos}'));
+    expect(ChordProParser.parse(tema.toChordPro()), tema);
+    expect(ChordProParser.parse('normal').esMedley, isFalse);
+  });
+  test('Reconoce separadores antiguos sin confundir acordes ni líneas decorativas', () {
+    final tema = ChordProParser.parse(
+        '---Título---\nTexto\n---[G]Cantando---\n--------\n=== Otra   parte ===\nFin');
+    expect(tema.partes, ['Título', 'Otra parte']);
+    expect(tema.secciones.first.lineas.length, 3);
+    expect(ChordProParser.parse(tema.toChordPro()), tema);
+  });
   test('separa el documento en secciones con su tipo y etiqueta', () {
     final cancion = ChordProParser.parse(_fuente);
     expect(cancion.secciones, hasLength(2));
@@ -26,8 +53,7 @@ void main() {
 
   test('ignora directivas de metadata como title y key', () {
     final cancion = ChordProParser.parse(_fuente);
-    final todaLaLetra =
-        cancion.secciones.expand((s) => s.lineas).map((l) => l.soloLetra).join(' ');
+    final todaLaLetra = cancion.secciones.expand((s) => s.lineas).map((l) => l.soloLetra).join(' ');
     expect(todaLaLetra, isNot(contains('Cuán Grande Es Mi Dios')));
   });
 

@@ -22,8 +22,8 @@ import 'package:app_alabanzas/models/chordpro/chordpro_modelo.dart';
 class ChordProParser {
   const ChordProParser._();
 
-  static final RegExp _directiva =
-      RegExp(r'^\{\s*([a-zA-Z_]+)\s*(?::\s*(.*?)\s*)?\}$');
+  static final _tituloParte = RegExp(r'^\s*[-–—=_*]{3,}\s*(.+?)\s*[-–—=_*]{3,}\s*$');
+  static final RegExp _directiva = RegExp(r'^\{\s*([a-zA-Z_]+)\s*(?::\s*(.*?)\s*)?\}$');
   static final RegExp _acordeEntreCorchetes = RegExp(r'\[([^\]]*)\]');
 
   /// Etiquetas HTML sueltas (`<em>`, `</b>`, `<br>`...) que a veces se
@@ -65,11 +65,13 @@ class ChordProParser {
     var tipoActual = TipoSeccion.otra;
     var etiquetaActual = '';
     String? tonoActual;
+    String? parte;
     var lineasActuales = <LineaChordPro>[];
 
     void cerrarSeccionActual() {
       if (lineasActuales.isNotEmpty || tipoActual != TipoSeccion.otra) {
         secciones.add(SeccionChordPro(
+          parte: parte,
           tipo: tipoActual,
           etiqueta: etiquetaActual,
           lineas: List.unmodifiable(lineasActuales),
@@ -86,10 +88,34 @@ class ChordProParser {
 
       if (sinEspaciosIniciales.startsWith('#')) continue; // comentario
 
+      // Las importaciones antiguas envolvían el título en un verso.
+      // Si hay letra detrás del título conserva el tipo de ese bloque.
+      final titulo = _tituloParte.firstMatch(linea.replaceAll(_etiquetaHtml, ''))?.group(1);
+      if (titulo != null &&
+          RegExp(r'[^\s–—=_*-]').hasMatch(titulo) &&
+          !_acordeEntreCorchetes.hasMatch(linea)) {
+        if (lineasActuales.isNotEmpty) cerrarSeccionActual();
+        parte = titulo.trim().replaceAll(RegExp(r'\s+'), ' ');
+        if (tipoActual != TipoSeccion.otra && RegExp(r'^Verso \d+$').hasMatch(etiquetaActual)) {
+          tipoActual = TipoSeccion.otra;
+          etiquetaActual = '';
+        }
+        continue;
+      }
+
       final match = _directiva.firstMatch(sinEspaciosIniciales);
       if (match != null) {
         final nombre = match.group(1)!.toLowerCase();
         final argumento = match.group(2);
+
+        if (const {'part', 'parte', 'medley'}.contains(nombre)) {
+          cerrarSeccionActual();
+          tipoActual = TipoSeccion.otra;
+          etiquetaActual = '';
+          final titulo = argumento?.trim().replaceAll(RegExp(r'\s+'), ' ');
+          parte = titulo == null || titulo.isEmpty ? null : titulo;
+          continue;
+        }
 
         final tipoInicio = _directivasInicio[nombre];
         if (tipoInicio != null) {
@@ -122,14 +148,14 @@ class ChordProParser {
       // se conserva (separa estrofas dentro del mismo bloque).
       if (linea.trim().isEmpty && tipoActual == TipoSeccion.otra) continue;
 
-      lineasActuales.add(_parseLinea(linea));
+      lineasActuales.add(parseLinea(linea));
     }
     cerrarSeccionActual();
 
     return CancionChordPro(secciones: List.unmodifiable(secciones));
   }
 
-  static LineaChordPro _parseLinea(String crudo) {
+  static LineaChordPro parseLinea(String crudo) {
     final raw = crudo.replaceAll(_etiquetaHtml, '');
     final segmentos = <SegmentoChordPro>[];
     var cursor = 0;

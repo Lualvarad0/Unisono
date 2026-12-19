@@ -15,6 +15,33 @@ Cancion _cancion(String id, {DateTime? creadaEn}) {
 }
 
 void main() {
+  test('Medley antiguo: los versos y repeticiones empiezan de nuevo', () {
+    final tema = ChordProParser.parse('''{sov: Verso 7}
+---Grita, Canta, Danza---
+{eov}
+{sov: Intro}
+[C] ([G] [Am]) | 2X
+{eov}
+{sov: Verso 8}
+Texto
+{eov}
+{soc}
+Voz
+{eoc}
+{sov: Verso 9}
+---Yo tengo gozo, tengo alegría---
+{eov}
+{sov: Verso 10}
+Texto
+{eov}
+{soc}
+Voz
+{eoc}''');
+    final bloques = armarBloques(tema).cast<BloqueSeccion>();
+    expect(bloques.first.soloAcordes, isTrue);
+    expect(bloques.map((b) => b.seccion.etiqueta), ['Intro', 'Verso 1', 'Coro', 'Verso 1', 'Coro']);
+    expect(tema.partes, ['Grita, Canta, Danza', 'Yo tengo gozo, tengo alegría']);
+  });
   group('ordenarPorRecientes', () {
     test('ordena de la más nueva a la más antigua por creadaEn', () {
       final vieja = _cancion('vieja', creadaEn: DateTime(2026, 1, 1));
