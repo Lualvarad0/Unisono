@@ -1,3 +1,6 @@
+import 'entrada_sheet.dart';
+import 'vista_rapida.dart';
+import '../../models/actividad.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/bloque_setlist.dart';
@@ -20,13 +23,49 @@ typedef _Origen = ({String id, int indice});
 class EditorBloques extends StatelessWidget {
   const EditorBloques(
       {super.key,
+      this.anteriores = const [],
       required this.datos,
       required this.ritmos,
       required this.canciones,
       required this.miembros,
       required this.agregar,
       required this.cambiar});
+  final List<Actividad> anteriores;
   final BorradorSetlist datos;
+  void _accion(BuildContext ctx, AccionRapida? accion, String id, int i) {
+    if (accion == AccionRapida.editar) {
+      CatalogoSetlist(canciones, miembros, ritmos, anteriores).abrir(ctx, datos, cambiar,
+          bloque: datos.bloques.firstWhere((b) => b.id == id), indice: i);
+    } else if (accion == AccionRapida.quitar) {
+      final grupo = datos.filas[id]!;
+      final entrada = grupo[i];
+      final ligado = i > 0 && grupo[i - 1].enganchadaConSiguiente;
+      final sueltas = datos.mover(id, i);
+      final despues = [...grupo];
+      cambiar();
+      mostrarToast(
+          ctx,
+          sueltas.isEmpty
+              ? 'Alabanza quitada'
+              : 'Se soltó el enganche con ${sueltas.map(_titulo).join(" y ")}',
+          tipo: TipoToast.deshacer,
+          textoAccion: 'Deshacer', onAccion: () {
+        if (datos.filas[id] != grupo || datos.entradas.any((e) => e.cancionId == entrada.cancionId)) {
+          return;
+        }
+        final igual = grupo.length == despues.length &&
+            grupo.asMap().entries.every((par) => par.value == despues[par.key]);
+        if (igual) {
+          grupo.insert(i, entrada);
+          if (ligado) datos.enganchar(id, i - 1);
+        } else {
+          grupo.add(entrada.copyWith(enganchadaConSiguiente: false));
+        }
+        cambiar();
+      });
+    }
+  }
+
   final List<Ritmo> ritmos;
   final List<Cancion> canciones;
   final List<Miembro> miembros;
@@ -190,30 +229,34 @@ class EditorBloques extends StatelessWidget {
                       child: SizedBox.square(dimension: 44, child: Icon(Icons.drag_indicator)))),
               SizedBox(width: 24, child: Text('$numero', style: secundario)),
               Expanded(
-                  child: InkWell(
-                      onLongPress: () => showModalBottomSheet<void>(
-                          context: context,
-                          showDragHandle: true,
-                          builder: (_) => SafeArea(
-                              child: ListTile(
-                                  title: Text(titulo), subtitle: Text('$cantante · Tono $tono')))),
-                      child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(titulo,
-                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                            if (contenido != null && contenido.esMedley)
-                              for (final parte in contenido.partes)
-                                Text(
-                                    '$parte · ${Acorde.parse(contenido.secciones.firstWhere((s) => s.parte == parte).tonoBase ?? cancion!.tonoOriginal).transponer(e.tonoAsignado)}',
-                                    style: secundario),
-                            const SizedBox(height: 4),
-                            Row(children: [
-                              Icon(Icons.mic_none, size: 15, color: c.onSurfaceVariant),
-                              const SizedBox(width: 4),
-                              Expanded(child: Text(cantante, style: secundario))
-                            ])
-                          ])))),
+                  child: Builder(
+                      builder: (ctx) => InkWell(
+                          onLongPress: cancion == null
+                              ? null
+                              : () async {
+                                  final accion = await vistaRapida(ctx, cancion, ritmos, anteriores,
+                                      tono: e.tonoAsignado);
+                                  if (ctx.mounted) _accion(ctx, accion, id, i);
+                                },
+                          child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              child:
+                                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(titulo,
+                                    style:
+                                        const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                                if (contenido != null && contenido.esMedley)
+                                  for (final parte in contenido.partes)
+                                    Text(
+                                        '$parte · ${Acorde.parse(contenido.secciones.firstWhere((s) => s.parte == parte).tonoBase ?? cancion!.tonoOriginal).transponer(e.tonoAsignado)}',
+                                        style: secundario),
+                                const SizedBox(height: 4),
+                                Row(children: [
+                                  Icon(Icons.mic_none, size: 15, color: c.onSurfaceVariant),
+                                  const SizedBox(width: 4),
+                                  Expanded(child: Text(cantante, style: secundario))
+                                ])
+                              ]))))),
               Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                   decoration: BoxDecoration(
@@ -226,10 +269,16 @@ class EditorBloques extends StatelessWidget {
                     Text(tono,
                         style: TextStyle(fontWeight: FontWeight.w800, color: azulSetlist(context)))
                   ])),
-              IconButton(
-                  onPressed: () => _mover(context, origen),
-                  tooltip: 'Quitar del setlist',
-                  icon: const Icon(Icons.close, size: 18))
+              PopupMenuButton<AccionRapida>(
+                  tooltip: 'Opciones de alabanza',
+                  onSelected: (a) => _accion(context, a, id, i),
+                  itemBuilder: (_) => [
+                        PopupMenuItem(
+                            enabled: cancion != null,
+                            value: AccionRapida.editar,
+                            child: const Text('Editar')),
+                        const PopupMenuItem(value: AccionRapida.quitar, child: Text('Quitar'))
+                      ])
             ])));
   }
 }

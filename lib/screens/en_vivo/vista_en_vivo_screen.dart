@@ -93,12 +93,12 @@ class _VistaEnVivoScreenState extends State<VistaEnVivoScreen> {
     // vea al toque aunque no haya internet en el lugar — ver
     // `ConexionLocalService`.
     await conexionLocal.transmitir(
-          EstadoEnVivoLocal(
-            actividadId: actividad.id,
-            cancionActivaId: widget.cancionId,
-            seccionActivaIndice: indice,
-          ),
-        );
+      EstadoEnVivoLocal(
+        actividadId: actividad.id,
+        cancionActivaId: widget.cancionId,
+        seccionActivaIndice: indice,
+      ),
+    );
   }
 
   @override
@@ -107,9 +107,7 @@ class _VistaEnVivoScreenState extends State<VistaEnVivoScreen> {
     final preferencias = context.watch<PreferenciasService>();
     return Scaffold(
       body: FutureBuilder<Miembro?>(
-        future: uid == null
-            ? null
-            : context.read<MiembroRepository>().buscarPorUid(uid),
+        future: uid == null ? null : context.read<MiembroRepository>().buscarPorUid(uid),
         builder: (context, snapshotYo) {
           final roles = snapshotYo.data?.roles ?? const <RolMiembro>[];
           final puedeVerAcordes =
@@ -138,25 +136,24 @@ class _VistaEnVivoScreenState extends State<VistaEnVivoScreen> {
                   final conexionLocal = context.read<ConexionLocalService>();
                   return StreamBuilder<EstadoEnVivoLocal>(
                     initialData: conexionLocal.ultimoEstado(widget.actividadId),
-                    stream: conexionLocal.estados
-                        .where((e) => e.actividadId == widget.actividadId),
+                    stream: conexionLocal.estados.where((e) => e.actividadId == widget.actividadId),
                     builder: (context, snapshotEstadoLocal) {
                       final estadoLocal = snapshotEstadoLocal.data;
                       // El estado que llega por red local (sin internet)
                       // pisa al de Firestore mientras esté disponible —
                       // ver doc de `ConexionLocalService`.
-                      final actividad =
-                          (actividadFirestore == null || estadoLocal == null)
-                              ? actividadFirestore
-                              : actividadFirestore.copyWith(
-                                  cancionActivaId: estadoLocal.cancionActivaId,
-                                  limpiarCancionActiva:
-                                      estadoLocal.cancionActivaId == null,
-                                  seccionActivaIndice: estadoLocal.seccionActivaIndice,
-                                );
-                      final entrada = actividad?.setlist
-                          .where((e) => e.cancionId == widget.cancionId)
-                          .firstOrNull;
+                      final actividad = (actividadFirestore == null || estadoLocal == null)
+                          ? actividadFirestore
+                          : actividadFirestore.copyWith(
+                              cancionActivaId: estadoLocal.cancionActivaId,
+                              limpiarCancionActiva: estadoLocal.cancionActivaId == null,
+                              seccionActivaIndice: estadoLocal.seccionActivaIndice,
+                            );
+                      final entrada = actividad == null
+                          ? null
+                          : ordenPlano(actividad)
+                              .where((e) => e.cancionId == widget.cancionId)
+                              .firstOrNull;
                       final cancionChordPro = ChordProParser.parse(cancion.contenidoChordPro)
                           .transponer(entrada?.tonoAsignado ?? 0);
                       final esCancionActiva =
@@ -254,8 +251,8 @@ class _LectorState extends State<_Lector> {
               child: Center(
                 child: Text(
                   'Esta alabanza todavía no tiene letra cargada.',
-                  style: tema.textTheme.bodyLarge
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                  style:
+                      tema.textTheme.bodyLarge?.copyWith(color: tema.colorScheme.onSurfaceVariant),
                 ),
               ),
             ),
@@ -426,8 +423,7 @@ class _SeccionEnVivo extends StatelessWidget {
     // — mismo criterio que antes, ahora relativo al tamaño elegido en
     // vez de a dos valores fijos.
     final tamanoBase = tamanoLetra.tamanoBaseLetra;
-    final tamanoLetraFinal =
-        seccion.lineas.length > 6 ? tamanoBase - 8 : tamanoBase;
+    final tamanoLetraFinal = seccion.lineas.length > 6 ? tamanoBase - 8 : tamanoBase;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       child: Column(
@@ -450,8 +446,8 @@ class _SeccionEnVivo extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   'Tono ${seccion.tonoBase}',
-                  style: tema.textTheme.labelLarge
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                  style:
+                      tema.textTheme.labelLarge?.copyWith(color: tema.colorScheme.onSurfaceVariant),
                 ),
               ],
             ],

@@ -36,7 +36,8 @@ const _escalaCromatica = [
 /// los tres controles de lectura: tamaño de letra, ocultar acordes y
 /// auto-scroll.
 class DetalleAlabanzaScreen extends StatefulWidget {
-  const DetalleAlabanzaScreen({super.key, required this.cancionId});
+  const DetalleAlabanzaScreen({super.key, required this.cancionId, this.semitonosIniciales = 0});
+  final int semitonosIniciales;
 
   final String cancionId;
 
@@ -45,7 +46,7 @@ class DetalleAlabanzaScreen extends StatefulWidget {
 }
 
 class _DetalleAlabanzaScreenState extends State<DetalleAlabanzaScreen> {
-  int _semitonos = 0;
+  late int _semitonos = widget.semitonosIniciales;
   bool _soloLetra = false;
   bool _autoScroll = false;
   int _indiceActivo = 0;
@@ -1152,9 +1153,7 @@ class _BotonBarraInferior extends StatelessWidget {
 /// Comparte las fichas, repeticiones y líneas de la vista de lectura sin acciones de notas.
 Widget vistaPreviaAlabanza(CancionChordPro cancion, {int? limite}) {
   final partes = CancionChordPro(
-    secciones: cancion.secciones
-        .take(limite ?? cancion.secciones.length)
-        .toList(),
+    secciones: cancion.secciones.take(limite ?? cancion.secciones.length).toList(),
   );
   final bloques = armarBloques(partes);
   String? anterior;
@@ -1177,30 +1176,30 @@ Widget vistaPreviaAlabanza(CancionChordPro cancion, {int? limite}) {
             _FilaRepeticion(seccion: seccion, consecutivas: consecutivas),
           BloqueSeccionVacia() => const SizedBox.shrink(),
           BloqueSeccion(:final seccion, :final soloAcordes) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (titulos[bloque] != null) titulos[bloque]!,
-                Text(
-                  [
-                    seccion.etiqueta,
-                    if (seccion.tonoBase != null) 'Tono ${seccion.tonoBase}',
-                  ].join(' · '),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                if (soloAcordes)
-                  _FichasAcorde(seccion: seccion, escala: 1)
-                else
-                  for (final linea in seccion.lineas)
-                    LineaChordProWidget(
-                      linea: linea,
-                      mostrarAcordes: true,
-                      escala: 1,
-                    ),
-              ],
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (titulos[bloque] != null) titulos[bloque]!,
+                  Text(
+                    [
+                      seccion.etiqueta,
+                      if (seccion.tonoBase != null) 'Tono ${seccion.tonoBase}',
+                    ].join(' · '),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  if (soloAcordes)
+                    _FichasAcorde(seccion: seccion, escala: 1)
+                  else
+                    for (final linea in seccion.lineas)
+                      LineaChordProWidget(
+                        linea: linea,
+                        mostrarAcordes: true,
+                        escala: 1,
+                      ),
+                ],
+              ),
             ),
-          ),
         },
     ],
   );
