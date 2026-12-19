@@ -12,6 +12,7 @@ build/
 # Generado por `flutter create` dentro de android/ e ios/ — el resto de esas
 # carpetas (Gradle config, Xcode project, manifests) SÍ se comitea.
 **/android/.gradle/
+**/android/.kotlin/
 **/android/local.properties
 **/android/key.properties
 **/android/app/build/

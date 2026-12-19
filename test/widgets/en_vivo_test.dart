@@ -73,7 +73,8 @@ void main() {
     expect(s.activa, isFalse);
     s.dispose();
   });
-  Future<SesionEnVivo> montar(WidgetTester t, RolMiembro rol, {bool recordar = true}) async {
+  Future<SesionEnVivo> montar(WidgetTester t, RolMiembro rol,
+      {bool recordar = true, bool iniciar = true}) async {
     t.view.physicalSize = const Size(360, 740);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -87,22 +88,29 @@ void main() {
         value: prefs,
         child: MaterialApp(
             builder: (c, child) => MediaQuery(
-                data: MediaQuery.of(c).copyWith(textScaler: const TextScaler.linear(1.3)),
+                data: MediaQuery.of(c)
+                    .copyWith(textScaler: const TextScaler.linear(1.3), disableAnimations: true),
                 child: child!),
             home: Scaffold(
                 body: EntradaServicio(sesion: s, ritmos: const [], pedirPermisos: () {})))));
     await t.pumpAndSettle();
-    if (s.dirige) {
+    if (s.dirige && iniciar) {
       await t.tap(find.text('Iniciar y dirigir'));
       await t.pumpAndSettle();
     }
     return s;
   }
+  testWidgets('Entrada muestra el estado correcto según el rol', (t) async {
+    await montar(t, RolMiembro.lider, iniciar: false);
+    expect(find.text('Iniciar y dirigir'), findsOneWidget);
+    expect(find.text('Todos los que estén cerca entran contigo'), findsOneWidget);
+  });
 
   for (final rol in [RolMiembro.cantante, RolMiembro.musico]) {
     testWidgets('Reingreso de ${rol.name} sin selector y sin deslizamiento', (t) async {
       final s = await montar(t, rol);
       expect(find.byType(VistaEnVivoScreen), findsOneWidget);
+      expect(find.text('TE TOCA'), findsOneWidget); // Ambas entradas cantan 'yo'.
       if (rol == RolMiembro.cantante) {
         expect(find.text('Voz'), findsNWidgets(2)); // Letra y anticipo del coro repetido.
         expect(find.text('SIGUE · CORO'), findsOneWidget);
@@ -131,7 +139,14 @@ void main() {
   }
   testWidgets('Primera entrada del músico y salida al detener', (t) async {
     final s = await montar(t, RolMiembro.musico, recordar: false);
-    await t.tap(find.text('Entrar al servicio'));
+    expect(find.text('Orden del servicio'), findsOneWidget);
+    expect(find.text('Setlist'), findsOneWidget);
+    expect(find.text('2 alabanzas'), findsOneWidget);
+    expect(find.text('Medley'), findsOneWidget);
+    expect(find.text('Final'), findsOneWidget);
+    expect(find.text('Canta: tú'), findsNWidgets(2));
+    expect(find.text('sin pausa'), findsOneWidget);
+    await t.tap(find.text('Entrar'));
     await t.pumpAndSettle();
     expect(find.byType(VistaEnVivoScreen), findsOneWidget);
     s.recibir(EstadoEnVivoLocal(
@@ -220,7 +235,7 @@ void main() {
     await t.tap(find.text('NOTAS DEL EQUIPO'));
     await t.pumpAndSettle();
     expect(find.textContaining('Suave'), findsOneWidget);
-    await t.tap(find.text('A− A+'));
+    await t.tap(find.byTooltip('Tamaño de letra'));
     await t.pumpAndSettle();
     await t.tap(find.text('Grande'));
     await t.pumpAndSettle();
