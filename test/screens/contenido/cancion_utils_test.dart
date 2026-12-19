@@ -15,6 +15,43 @@ Cancion _cancion(String id, {DateTime? creadaEn}) {
 }
 
 void main() {
+  group('Partes del medley', () {
+    String verso(String titulo, {String tono = '', String letra = 'Voz'}) =>
+        '{part: $titulo}\n{sov}\n${tono.isEmpty ? '' : '{key: $tono}\n'}$letra\n{eov}\n';
+    test('Tres canciones mantienen su orden, bloques y chips', () {
+      final p = armarPartesMedley(ChordProParser.parse(verso('A') + verso('B') + verso('C')),
+          tonoActual: 'F');
+      expect(p.map((s) => s.numero), [1, 2, 3]);
+      expect(p.map((s) => s.titulo), ['A', 'B', 'C']);
+      for (final s in p) {
+        expect(s.tono, 'F');
+        expect(s.bloques.single, isA<BloqueSeccion>());
+        expect(s.chips.single.indiceBloque, 0);
+        expect(s.chips.single.etiqueta, 'Verso 1');
+      }
+    });
+    test('Las repeticiones no se acumulan entre partes', () {
+      final p = armarPartesMedley(ChordProParser.parse(verso('A') + verso('A') + verso('B')));
+      expect(p.map((s) => s.chips.single.conteo), [2, 1]);
+    });
+    test('Los tonos mayores y menores llegan transpuestos', () {
+      final p = armarPartesMedley(
+          ChordProParser.parse(verso('A', tono: 'G#') + verso('B', tono: 'Cm')).transponer(1));
+      expect(p.map((s) => s.tono), ['A', 'C#m']);
+    });
+    test('A, B, A conserva las dos apariciones de A', () {
+      final p = armarPartesMedley(ChordProParser.parse(verso('A') + verso('B') + verso('A')));
+      expect(p.map((s) => s.titulo), ['A', 'B', 'A']);
+      expect(p.last.numero, 3);
+    });
+    test('Intro cero solo cuando hay contenido antes de la primera parte', () {
+      final p = armarPartesMedley(ChordProParser.parse('{sov}\n[G]\n{eov}\n${verso('A')}'));
+      expect(p.first.titulo, 'Intro del medley');
+      expect(p.map((s) => s.numero), [0, 1]);
+      expect(
+          armarPartesMedley(ChordProParser.parse('{sov}\n{eov}\n${verso('A')}')).single.numero, 1);
+    });
+  });
   test('Medley antiguo: los versos y repeticiones empiezan de nuevo', () {
     final tema = ChordProParser.parse('''{sov: Verso 7}
 ---Grita, Canta, Danza---
