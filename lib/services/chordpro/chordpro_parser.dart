@@ -26,6 +26,11 @@ class ChordProParser {
       RegExp(r'^\{\s*([a-zA-Z_]+)\s*(?::\s*(.*?)\s*)?\}$');
   static final RegExp _acordeEntreCorchetes = RegExp(r'\[([^\]]*)\]');
 
+  /// Etiquetas HTML sueltas (`<em>`, `</b>`, `<br>`...) que a veces se
+  /// cuelan desde una importación web. ChordPro no las usa, así que se
+  /// quitan antes de parsear para que no aparezcan como texto.
+  static final RegExp _etiquetaHtml = RegExp(r'</?[a-zA-Z][^<>]*>');
+
   static const _directivasInicio = {
     'start_of_verse': TipoSeccion.verso,
     'sov': TipoSeccion.verso,
@@ -124,7 +129,8 @@ class ChordProParser {
     return CancionChordPro(secciones: List.unmodifiable(secciones));
   }
 
-  static LineaChordPro _parseLinea(String raw) {
+  static LineaChordPro _parseLinea(String crudo) {
+    final raw = crudo.replaceAll(_etiquetaHtml, '');
     final segmentos = <SegmentoChordPro>[];
     var cursor = 0;
     Acorde? acordeActual;
