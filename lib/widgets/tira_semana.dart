@@ -6,10 +6,19 @@ import '../core/formato_fecha.dart';
 /// para que un cambio de horario no desplace la selección.
 class TiraSemana extends StatelessWidget {
   const TiraSemana(
-      {super.key, required this.diasConActividad, required this.onDiaSeleccionado, this.hoy});
+      {super.key,
+      required this.diasConActividad,
+      required this.onDiaSeleccionado,
+      this.hoy,
+      this.colorPuntoServicio});
   final Set<DateTime> diasConActividad;
   final ValueChanged<DateTime> onDiaSeleccionado;
   final DateTime? hoy;
+
+  /// Color del punto (y, si se da, único acento) de los días con
+  /// actividad que no son hoy. `null` (valor por defecto) mantiene el
+  /// estilo original: píldora y texto azules — ver `_dia`.
+  final Color? colorPuntoServicio;
 
   @override
   Widget build(BuildContext context) {
@@ -35,12 +44,14 @@ class TiraSemana extends StatelessWidget {
   Widget _dia(BuildContext context, DateTime dia, bool actual) {
     final c = Theme.of(context).colorScheme;
     final azul = ColoresAviso.of(context);
+    final personalizado = colorPuntoServicio != null;
     final tiene = diasConActividad.any((d) => DateUtils.isSameDay(d, dia));
-    final tinta = actual
+    final colorTexto = actual
         ? Colors.white
-        : tiene
+        : (!personalizado && tiene)
             ? azul.infoTexto
             : c.onSurface;
+    final colorPunto = actual ? Colors.white : (tiene ? (colorPuntoServicio ?? azul.infoTexto) : null);
     final nombre = diasSemana[dia.weekday - 1];
     final radio = BorderRadius.circular(10);
     return Semantics(
@@ -53,7 +64,7 @@ class TiraSemana extends StatelessWidget {
                 borderRadius: radio,
                 color: actual
                     ? c.primary
-                    : tiene
+                    : (!personalizado && tiene)
                         ? azul.infoSuave
                         : null),
             child: InkWell(
@@ -67,19 +78,21 @@ class TiraSemana extends StatelessWidget {
                               style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
-                                  color: actual || tiene ? tinta : c.onSurfaceVariant)),
+                                  color: actual || (!personalizado && tiene)
+                                      ? colorTexto
+                                      : c.onSurfaceVariant)),
                           Text('${dia.day}',
                               style: TextStyle(
-                                  fontSize: 17, fontWeight: FontWeight.w700, color: tinta)),
+                                  fontSize: 17, fontWeight: FontWeight.w700, color: colorTexto)),
                           const SizedBox(height: 2),
                           SizedBox.square(
                               dimension: 5,
-                              child: tiene
-                                  ? DecoratedBox(
+                              child: colorPunto == null
+                                  ? null
+                                  : DecoratedBox(
                                       key: ValueKey(dia),
                                       decoration:
-                                          BoxDecoration(shape: BoxShape.circle, color: tinta))
-                                  : null)
+                                          BoxDecoration(shape: BoxShape.circle, color: colorPunto)))
                         ]))))));
   }
 }
