@@ -110,6 +110,7 @@ void main() {
     testWidgets('Reingreso de ${rol.name} sin selector y sin deslizamiento', (t) async {
       final s = await montar(t, rol);
       expect(find.byType(VistaEnVivoScreen), findsOneWidget);
+      expect(find.text('TE TOCA'), findsOneWidget); // Ambas entradas cantan 'yo'.
       if (rol == RolMiembro.cantante) {
         expect(find.text('Voz'), findsNWidgets(2)); // Letra y anticipo del coro repetido.
         expect(find.text('SIGUE · CORO'), findsOneWidget);
