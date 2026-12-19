@@ -234,7 +234,7 @@ void main() {
     await t.tap(find.text('NOTAS DEL EQUIPO'));
     await t.pumpAndSettle();
     expect(find.textContaining('Suave'), findsOneWidget);
-    await t.tap(find.text('A− A+'));
+    await t.tap(find.byTooltip('Tamaño de letra'));
     await t.pumpAndSettle();
     await t.tap(find.text('Grande'));
     await t.pumpAndSettle();

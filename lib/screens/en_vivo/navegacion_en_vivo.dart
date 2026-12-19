@@ -1,56 +1,113 @@
 part of 'vista_en_vivo_screen.dart';
 
+Widget _circulo(IconData icono, VoidCallback? onTap, double tamano, {bool principal = false}) {
+  final activo = onTap != null;
+  return Material(
+      color: principal && activo ? AppTheme.acento : const Color(0xff242a35),
+      shape: const CircleBorder(),
+      elevation: principal && activo ? 6 : 0,
+      shadowColor: AppTheme.acento.withValues(alpha: .6),
+      child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+              width: tamano,
+              height: tamano,
+              child: Icon(icono,
+                  color: activo ? Colors.white : _muted, size: principal ? 28 : 22))));
+}
+
+Widget _pastillaBoton(String texto, IconData icono, VoidCallback? onTap) => Material(
+    color: const Color(0xff242a35),
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icono, size: 18, color: onTap == null ? _muted : Colors.white),
+              const SizedBox(height: 2),
+              Text(texto,
+                  style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: onTap == null ? _muted : Colors.white),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis)
+            ]))));
+
+Widget _pastilla(String texto, Color color) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    decoration:
+        BoxDecoration(color: color.withValues(alpha: .15), borderRadius: BorderRadius.circular(20)),
+    child: Text(texto,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 13)));
+
 class _Controles extends StatelessWidget {
-  const _Controles({required this.s});
+  const _Controles(
+      {required this.s, required this.acordes, required this.onAcordes, required this.onTamano});
   final SesionEnVivo s;
+  final bool acordes;
+  final VoidCallback onAcordes;
+  final void Function(BuildContext) onTamano;
   @override
   Widget build(BuildContext context) {
+    final decoracion = BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .3), blurRadius: 16, offset: const Offset(0, -4))]);
+    if (!s.dirige) {
+      return Container(
+          decoration: decoracion,
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 14),
+          child: Row(children: [
+            Expanded(flex: 3, child: _pastilla('Siguiendo a ${s.lider}', _verde)),
+            const SizedBox(width: 8),
+            if (s.puedeAcordes)
+              Expanded(
+                  flex: 2,
+                  child: TextButton(
+                      onPressed: onAcordes,
+                      child: Text(acordes ? 'Ver solo letra' : 'Ver acordes',
+                          maxLines: 1, overflow: TextOverflow.ellipsis)))
+            else
+              const Expanded(
+                  flex: 2,
+                  child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      child: Text('Entraste como Cantante · solo letra',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: _muted)))),
+            IconButton(
+                tooltip: 'Tamaño de letra',
+                onPressed: () => onTamano(context),
+                icon: const Icon(Icons.text_fields, color: _muted))
+          ]));
+    }
     final i = s.indice, p = s.actual!, n = siguiente(s.pasos, i);
-    final texto = n == null
-        ? 'Fin'
-        : p.mismaParte(n)
-            ? n.etiquetaVuelta
-            : n.titulo;
-    Widget boton(String etiqueta, IconData icono, VoidCallback? accion,
-            {bool principal = false, int flex = 2}) =>
-        Expanded(
-            flex: flex,
-            child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Material(
-                    color: principal && accion != null ? AppTheme.acento : const Color(0xff242a35),
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
-                        onTap: accion,
-                        child: SizedBox(
-                            height: 60,
-                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                              Icon(icono,
-                                  size: principal ? 26 : 20,
-                                  color: accion == null ? _muted : Colors.white),
-                              if (etiqueta.isNotEmpty)
-                                Text(etiqueta,
-                                    style:
-                                        const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis)
-                            ]))))));
-    return Padding(
-        padding: const EdgeInsets.fromLTRB(6, 6, 6, 10),
+    return Container(
+        decoration: decoracion,
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
         child: Row(children: [
-          boton('Anterior', Icons.skip_previous_rounded, i == 0 ? null : () => s.ir(i - 1)),
-          boton('Repetir ${p.etiqueta}', Icons.repeat_rounded, s.repetir, flex: 3),
-          boton(
-              'Ir a…',
-              Icons.list_rounded,
-              () => showModalBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  useSafeArea: true,
-                  backgroundColor: const Color(0xff141720),
-                  builder: (_) => _Arbol(s: s))),
-          boton(texto, Icons.skip_next_rounded, n == null ? null : () => s.ir(i + 1),
-              principal: true, flex: 4)
+          _circulo(Icons.skip_previous_rounded, i == 0 ? null : () => s.ir(i - 1), 52),
+          const SizedBox(width: 8),
+          Expanded(child: _pastillaBoton('Repetir ${p.etiqueta}', Icons.repeat_rounded, s.repetir)),
+          const SizedBox(width: 8),
+          Expanded(
+              child: _pastillaBoton(
+                  'Ir a…',
+                  Icons.list_rounded,
+                  () => showModalBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      useSafeArea: true,
+                      backgroundColor: const Color(0xff141720),
+                      builder: (_) => _Arbol(s: s)))),
+          const SizedBox(width: 8),
+          _circulo(Icons.skip_next_rounded, n == null ? null : () => s.ir(i + 1), 60, principal: true)
         ]));
   }
 }
@@ -71,7 +128,7 @@ class _Arbol extends StatelessWidget {
       final actual = s.indice >= inicio && s.indice <= fin;
       final hecho = fin < s.indice;
       final p = pasos[s.indice];
-      return ListTile(
+      final fila = ListTile(
           contentPadding: EdgeInsets.only(left: 12 + 16.0 * nivel, right: 12),
           selected: actual,
           selectedColor: _azul,
@@ -80,11 +137,22 @@ class _Arbol extends StatelessWidget {
           title: Text('${hecho ? '✓ ' : '› '}$texto',
               style: TextStyle(
                   fontSize: 14, fontWeight: nivel == 0 ? FontWeight.w800 : FontWeight.w500)),
-          trailing: tono == null
-              ? null
-              : Text(tono, style: const TextStyle(color: _azul, fontWeight: FontWeight.bold)),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (actual && nivel == 0) ...[
+              const EcualizadorAnimado(barras: 3, alto: 14, color: _azul),
+              const SizedBox(width: 8)
+            ],
+            if (tono != null)
+              Text(tono, style: const TextStyle(color: _azul, fontWeight: FontWeight.bold))
+          ]),
           subtitle: actual ? Text('ahora · ${p.vuelta}/${p.vueltasTotales}') : null,
           onTap: () => saltar(inicio));
+      return actual && nivel == 0
+          ? Container(
+              decoration: const BoxDecoration(
+                  border: Border(left: BorderSide(color: AppTheme.acento, width: 3))),
+              child: fila)
+          : fila;
     }
 
     List<Widget> contenido(BloqueSetlist bloque) {
@@ -112,7 +180,9 @@ class _Arbol extends StatelessWidget {
           }
         }
         if (e.enganchadaConSiguiente) {
-          filas.add(const Text('🔗 sin pausa', style: TextStyle(color: _ambar)));
+          filas.add(const Padding(
+              padding: EdgeInsets.only(left: 28),
+              child: Text('🔗 sin pausa', style: TextStyle(color: _ambar))));
         }
       }
       return filas;
