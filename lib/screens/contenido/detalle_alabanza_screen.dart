@@ -530,6 +530,12 @@ class _Contenido extends StatelessWidget {
           pinned: true,
           toolbarHeight: 64,
           titleSpacing: 0,
+          // Flecha de volver explícita: con `titleSpacing: 0` y un título de
+          // dos líneas no hay que depender de que el AppBar la infiera.
+          leading: BackButton(
+            color: tema.colorScheme.onSurface,
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
           title: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
@@ -539,22 +545,33 @@ class _Contenido extends StatelessWidget {
                 cancion.titulo,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: (tema.appBarTheme.titleTextStyle ?? tema.textTheme.titleLarge)
-                    ?.copyWith(fontSize: 20),
+                // Inter (el `textTheme`), no el Poppins azul de
+                // `appBarTheme`: acá el título es el nombre de la canción,
+                // no un encabezado de pantalla, y tiene que leerse sobrio.
+                style: tema.textTheme.titleLarge?.copyWith(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.2,
+                  color: tema.colorScheme.onSurface,
+                ),
               ),
               if (subtitulo.isNotEmpty)
                 Text(
                   subtitulo,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  // Estilo completo desde el `textTheme` (no un `TextStyle`
+                  // suelto): si no, hereda el Poppins negrita que el AppBar
+                  // le pone a su título por `DefaultTextStyle`.
+                  style: tema.textTheme.bodyMedium?.copyWith(
                     fontSize: 13,
-                    fontWeight: FontWeight.normal,
+                    fontWeight: FontWeight.w400,
                     color: tema.colorScheme.onSurfaceVariant,
                   ),
                 ),
             ],
           ),
+          actionsIconTheme: IconThemeData(color: tema.colorScheme.onSurfaceVariant),
           actions: [
             _AccionFavorita(cancionId: cancion.id),
             IconButton(
