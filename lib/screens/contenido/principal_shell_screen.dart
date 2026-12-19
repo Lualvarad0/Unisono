@@ -19,11 +19,7 @@ import 'package:app_alabanzas/widgets/banner_actualizacion.dart';
 /// Contenedor con la barra inferior de navegación (Inicio, Repertorio, En
 /// vivo, Setlists, Perfil) — lo primero que se ve después de Acceso.
 ///
-/// "En vivo" transmite con lo que ya hay (Firestore en tiempo real) en
-/// vez de la Capa 2 P2P — ver doc de `VistaEnVivoScreen` y de
-/// `Actividad.cancionActivaId`. El prototipo de sync P2P sigue aislado
-/// en `main_prototipo_sync_local.dart`, sin conectar, para el día que
-/// haga falta funcionar sin conexión también acá.
+/// En vivo combina Firestore con la conexión local disponible.
 class PrincipalShellScreen extends StatefulWidget {
   const PrincipalShellScreen({super.key});
 
@@ -33,11 +29,13 @@ class PrincipalShellScreen extends StatefulWidget {
 
 class _PrincipalShellScreenState extends State<PrincipalShellScreen> {
   int _indice = 0;
+  late final ConexionLocalService _conexion;
   late final _enLinea = context.read<ConectividadService>().watchEnLinea();
 
   @override
   void initState() {
     super.initState();
+    _conexion = context.read<ConexionLocalService>();
     // Acá y no antes (ej. en Splash) porque recién acá hay garantía de
     // que ya se resolvió quién es el Miembro logueado — el token de
     // este dispositivo necesita saber a cuál guardárselo.
@@ -48,6 +46,14 @@ class _PrincipalShellScreenState extends State<PrincipalShellScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _conexion.detener().catchError((Object error) {
+      debugPrint('No se pudo cerrar Nearby: $error');
+    });
+    super.dispose();
+  }
+
   /// Arranca la sincronización P2P de "Modo en vivo" (ver
   /// `ConexionLocalService`) apenas se sabe quién inició sesión: hace
   /// falta el `Miembro` para decidir si este celular anuncia (líder) o
@@ -56,12 +62,13 @@ class _PrincipalShellScreenState extends State<PrincipalShellScreen> {
   /// ellos.
   Future<void> _iniciarSyncLocal(String uid) async {
     final miembro = await context.read<MiembroRepository>().buscarPorUid(uid);
-    final permisosOk = await pedirPermisosSyncLocal();
+    if (!mounted) return;
+    final permisosOk = await pedirPermisosSyncLocal().catchError((Object _) => false);
     if (!permisosOk || !mounted) return;
-    await context.read<ConexionLocalService>().iniciar(
-          nombreDispositivo: miembro?.nombre ?? 'Integrante',
-          esLider: miembro?.roles.contains(RolMiembro.lider) ?? false,
-        );
+    await _conexion.iniciar(
+      nombreDispositivo: miembro?.nombre ?? 'Integrante',
+      esLider: miembro?.roles.contains(RolMiembro.lider) ?? false,
+    );
   }
 
   @override

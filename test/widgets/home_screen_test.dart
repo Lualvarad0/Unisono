@@ -40,11 +40,10 @@ class _Red extends Fake implements ConectividadService {
 }
 
 void main() {
-  // Ahem tiene glifos cuadrados. Usamos la fuente de texto incluida en el SDK
+  // Ahem tiene glifos cuadrados. Usamos la misma copia de Roboto en local y en CI
   // para comprobar los saltos de línea en un teléfono pequeño.
   setUpAll(() async {
-    final raiz = Platform.environment['FLUTTER_ROOT']!;
-    final fuente = File('$raiz/bin/cache/artifacts/material_fonts/roboto-regular.ttf');
+    final fuente = File('test/fixtures/fonts/roboto-regular.ttf');
     await (FontLoader('Roboto')
           ..addFont(fuente.readAsBytes().then((bytes) => ByteData.sublistView(bytes))))
         .load();

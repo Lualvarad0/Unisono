@@ -68,6 +68,9 @@ service cloud.firestore {
       match /canciones/{id} {
         allow read, write: if request.auth != null && equipoDeUsuario() == equipoId;
       }
+      match /plantillasSetlist/{id} {
+        allow read, write: if request.auth != null && equipoDeUsuario() == equipoId;
+      }
       match /actividades/{id} {
         allow read, write: if request.auth != null && equipoDeUsuario() == equipoId;
       }

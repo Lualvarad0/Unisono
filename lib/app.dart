@@ -1,3 +1,4 @@
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -90,6 +91,9 @@ class _AppConProviders extends StatelessWidget {
       ],
       child: Consumer<PreferenciasService>(
         builder: (context, preferencias, _) => MaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('es', 'EC'), Locale('es')],
+          locale: const Locale('es', 'EC'),
           title: 'Unísono',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
@@ -112,6 +116,9 @@ class _ArranqueEnCurso extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('es', 'EC'), Locale('es')],
+      locale: const Locale('es', 'EC'),
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
       home: const Scaffold(
@@ -133,6 +140,9 @@ class _ArranqueFallido extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('es', 'EC'), Locale('es')],
+      locale: const Locale('es', 'EC'),
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
       home: Scaffold(

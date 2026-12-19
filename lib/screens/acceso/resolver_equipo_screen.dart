@@ -1,3 +1,6 @@
+import 'package:app_alabanzas/models/bloque_setlist.dart';
+import 'package:app_alabanzas/core/firestore/equipo_collections.dart';
+import 'package:app_alabanzas/core/firestore/firestore_repository.dart';
 import 'package:app_alabanzas/services/conectividad_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -68,8 +71,7 @@ class _ResolverEquipoScreenState extends State<ResolverEquipoScreen> {
         // "Crear o unirse a un equipo" como si esta cuenta no
         // perteneciera a ninguno — mintiéndole a alguien que sí tiene
         // equipo pero cuya lectura falló.
-        if (snapshot.connectionState != ConnectionState.done ||
-            snapshot.hasError) {
+        if (snapshot.connectionState != ConnectionState.done || snapshot.hasError) {
           return Scaffold(body: EsperaConAviso(onReintentar: _reintentar));
         }
         final resultado = snapshot.data;
@@ -106,8 +108,7 @@ class _ProveedoresDeEquipoState extends State<_ProveedoresDeEquipo> {
   late Future<Equipo?> _equipoFuturo = _cargarEquipo();
   final _navigatorKey = GlobalKey<NavigatorState>();
 
-  Future<Equipo?> _cargarEquipo() =>
-      context.read<EquipoRepository>().fetchById(widget.equipoId);
+  Future<Equipo?> _cargarEquipo() => context.read<EquipoRepository>().fetchById(widget.equipoId);
 
   void _reintentar() {
     setState(() => _equipoFuturo = _cargarEquipo());
@@ -148,9 +149,13 @@ class _ProveedoresDeEquipoState extends State<_ProveedoresDeEquipo> {
               create: (context) => context.read<MiembroRepository>(),
             ),
             Provider<NotificacionesService>(
-              create: (context) =>
-                  NotificacionesService(context.read<MiembroRepository>()),
+              create: (context) => NotificacionesService(context.read<MiembroRepository>()),
             ),
+            Provider<Repositorio<PlantillaSetlist>>(
+                create: (_) => FirestoreRepository(coleccionDeEquipo(equipoId, 'plantillasSetlist')
+                    .withConverter<PlantillaSetlist>(
+                        fromFirestore: PlantillaSetlist.converter.fromFirestore,
+                        toFirestore: PlantillaSetlist.converter.toFirestore))),
             Provider<ActividadRepository>(
               create: (_) => ActividadRepository(equipoId: equipoId),
             ),

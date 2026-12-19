@@ -1,3 +1,17 @@
+import '../../core/formato_fecha.dart';
+import '../../core/theme/app_theme.dart';
+import '../../models/bloque_setlist.dart';
+import '../../models/ritmo.dart';
+import '../../models/equipo.dart';
+import '../../repositories/miembro_repository.dart';
+import '../../services/autenticacion_service.dart';
+import '../../services/preferencias_service.dart';
+import '../../widgets/toast_unisono.dart';
+import 'acciones_actividad.dart';
+import 'bloques_setlist_sheet.dart';
+import 'editor_bloques.dart';
+import 'borrador_setlist.dart';
+import 'componentes_setlist.dart';
 import 'package:app_alabanzas/widgets/error_campo.dart';
 import 'package:app_alabanzas/widgets/dialogo_unisono.dart';
 import 'package:flutter/material.dart';
@@ -12,20 +26,10 @@ import 'package:app_alabanzas/repositories/actividad_repository.dart';
 import 'package:app_alabanzas/screens/actividades/actividad_utils.dart';
 import 'package:app_alabanzas/screens/actividades/detalle_actividad_screen.dart';
 import 'package:app_alabanzas/widgets/acciones_dialogo.dart';
-import 'package:app_alabanzas/widgets/encabezado_seccion.dart';
 import 'package:app_alabanzas/widgets/espera_con_aviso.dart';
 import 'package:app_alabanzas/widgets/selector_tonalidad.dart';
 
-/// Crear, editar o duplicar una Actividad: nombre, fecha/hora, y el
-/// setlist — canciones en orden, cada una con cantante y tono asignados
-/// para ese día puntual (no toca `Cancion.tonoOriginal`).
-///
-/// `actividadExistente` nulo = crear; no nulo = editar esa misma, mismo
-/// patrón que `EditorSimpleScreen` con `contenidoInicial`.
-/// `duplicarDesde` precarga nombre/fecha/setlist a partir de otra
-/// Actividad, pero sigue siendo una creación: `actividadExistente` queda
-/// nulo, así que al guardar sale un documento nuevo e independiente,
-/// nunca se toca la original.
+/// Crea, edita o duplica una actividad en un borrador local.
 class AgregarActividadScreen extends StatefulWidget {
   const AgregarActividadScreen({
     super.key,
@@ -40,69 +44,90 @@ class AgregarActividadScreen extends StatefulWidget {
   final Actividad? actividadExistente;
   final Actividad? duplicarDesde;
 
-  /// Día a precargar al crear (ej. se tocó un día del calendario de
-  /// Home sin actividad todavía) — la hora se ignora, queda fija a las
-  /// 19:00 (hora típica de servicio) y se ajusta con `_elegirFecha` si
-  /// hace falta otra. Se ignora si `actividadExistente` o
-  /// `duplicarDesde` ya traen su propia fecha.
+  /// Al crear desde Inicio se conserva el día y se propone la hora del
+  /// último servicio del equipo, o las 19:00 si aún no hay historial.
   final DateTime? fechaInicial;
 
   @override
   State<AgregarActividadScreen> createState() => _AgregarActividadScreenState();
 }
 
-typedef _DatosFormulario = ({List<Cancion> canciones, List<Miembro> miembros});
+typedef _DatosFormulario = ({
+  List<Cancion> canciones,
+  List<Miembro> miembros,
+  List<Ritmo> ritmos,
+  List<Actividad> anteriores,
+  List<PlantillaSetlist> plantillas,
+  Miembro? yo
+});
 
 class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
   final _nombreController = ControlCampo();
   late DateTime _fecha;
-  late List<SetlistEntry> _entradas;
+  late BorradorSetlist _datos;
+  late Actividad _inicio;
+  PlantillaSetlist? _plantilla;
   bool _guardando = false;
-  late Future<_DatosFormulario> _datosFuturo;
+  late Future<_DatosFormulario> _futuro = _cargar();
+  bool get _edita => widget.actividadExistente != null;
+  String get _titulo => _edita
+      ? 'Editar actividad'
+      : widget.duplicarDesde != null
+          ? 'Duplicar actividad'
+          : 'Nueva actividad';
+  Actividad get _actual => Actividad(
+      id: widget.actividadExistente?.id ?? '',
+      nombre: _nombreController.text.trim(),
+      fecha: _fecha,
+      bloques: _datos.ordenados,
+      setlist: _datos.entradas);
 
-  @override
-  void initState() {
-    super.initState();
-    final existente = widget.actividadExistente;
-    final original = widget.duplicarDesde;
+  Future<_DatosFormulario> _cargar() async {
+    final preferencias = context.read<PreferenciasService>();
+    final equipo = context.read<Equipo>().id;
+    final uid = context.read<AutenticacionService>().usuarioActual?.uid;
+    final (canciones, miembros, ritmos, historial, plantillas, yo) = await (
+      context.read<Repositorio<Cancion>>().fetchAll(),
+      context.read<Repositorio<Miembro>>().fetchAll(),
+      context.read<Repositorio<Ritmo>>().fetchAll(),
+      context.read<Repositorio<Actividad>>().fetchAll(),
+      context.read<Repositorio<PlantillaSetlist>>().fetchAll(),
+      uid == null ? Future<Miembro?>.value() : context.read<MiembroRepository>().buscarPorUid(uid)
+    ).wait;
+    final anteriores = historial.where((a) => a.fecha.isBefore(DateTime.now())).toList()
+      ..sort((a, b) => b.fecha.compareTo(a.fecha));
+    final generos = [...ritmos]..sort((a, b) => a.nombre.compareTo(b.nombre));
+    final opciones = [...plantillas]..sort((a, b) => a.nombre.compareTo(b.nombre));
+    final resultado = (
+      canciones: canciones,
+      miembros: miembros,
+      ritmos: generos,
+      anteriores: anteriores,
+      plantillas: opciones,
+      yo: yo
+    );
+    if (!mounted) return resultado;
+    final original = widget.actividadExistente ?? widget.duplicarDesde;
     if (original != null) {
-      _nombreController.text = 'Copia de ${original.nombre}';
-      _fecha = _proximaFechaFutura(original.fecha);
-      _entradas = [...original.setlist];
+      _nombreController.text = _edita ? original.nombre : 'Copia de ${original.nombre}';
+      _fecha = original.fecha;
+      if (!_edita) {
+        while (!_fecha.isAfter(DateTime.now())) {
+          _fecha = DateUtils.addDaysToDate(_fecha, 7)
+              .copyWith(hour: original.fecha.hour, minute: original.fecha.minute);
+        }
+      }
+      _datos = BorradorSetlist.desde(original);
     } else {
-      _nombreController.text = existente?.nombre ?? '';
-      final fechaInicial = widget.fechaInicial;
-      _fecha = existente?.fecha ??
-          (fechaInicial != null
-              ? DateTime(fechaInicial.year, fechaInicial.month, fechaInicial.day, 19)
-              : DateTime.now().add(const Duration(days: 1)));
-      _entradas = [...?existente?.setlist];
+      final dia = widget.fechaInicial ?? DateTime.now();
+      final ultima = anteriores.firstOrNull?.fecha;
+      _fecha = DateTime(dia.year, dia.month, dia.day, ultima?.hour ?? 19, ultima?.minute ?? 0);
+      final id = preferencias.plantillaSetlist(equipo);
+      _plantilla = opciones.where((p) => p.id == id).firstOrNull ?? opciones.firstOrNull;
+      _datos = BorradorSetlist(_plantilla?.bloques ?? bloquesIniciales(generos), []);
     }
-    _datosFuturo = _cargarDatos();
-  }
-
-  /// Misma hora/día de la semana que `fecha`, pero en el futuro — para que
-  /// la copia de una Actividad no arranque precargada con una fecha ya
-  /// pasada (el líder la termina de ajustar con `_elegirFecha` si hace
-  /// falta otro día puntual).
-  static DateTime _proximaFechaFutura(DateTime fecha) {
-    var propuesta = fecha;
-    while (!propuesta.isAfter(DateTime.now())) {
-      propuesta = propuesta.add(const Duration(days: 7));
-    }
-    return propuesta;
-  }
-
-  Future<_DatosFormulario> _cargarDatos() async {
-    final cancionRepositorio = context.read<Repositorio<Cancion>>();
-    final miembroRepositorio = context.read<Repositorio<Miembro>>();
-    final canciones = await cancionRepositorio.fetchAll();
-    final miembros = await miembroRepositorio.fetchAll();
-    return (canciones: canciones, miembros: miembros);
-  }
-
-  void _reintentarCarga() {
-    setState(() => _datosFuturo = _cargarDatos());
+    _inicio = _actual;
+    return resultado;
   }
 
   @override
@@ -111,255 +136,275 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
     super.dispose();
   }
 
+  void _dia(DateTime d) =>
+      setState(() => _fecha = DateTime(d.year, d.month, d.day, _fecha.hour, _fecha.minute));
   Future<void> _elegirFecha() async {
-    final fecha = await showDatePicker(
-      context: context,
-      initialDate: _fecha,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 730)),
-    );
-    if (fecha == null || !mounted) return;
-    final hora = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_fecha),
-    );
-    if (hora == null || !mounted) return;
-    setState(() {
-      _fecha = DateTime(fecha.year, fecha.month, fecha.day, hora.hour, hora.minute);
-    });
+    final dia = await showDatePicker(
+        context: context, initialDate: _fecha, firstDate: DateTime(1900), lastDate: DateTime(2200));
+    if (dia != null && mounted) _dia(dia);
   }
 
-  Future<void> _agregarCancion(_DatosFormulario datos) async {
-    final entrada = await showDialog<SetlistEntry>(
-      context: context,
-      builder: (_) => _DialogoEntradaSetlist(
-        canciones: datos.canciones,
-        miembros: datos.miembros,
-      ),
-    );
-    if (entrada == null) return;
-    setState(() => _entradas.add(entrada));
+  Future<void> _elegirHora() async {
+    final hora =
+        await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_fecha));
+    if (hora != null && mounted) {
+      setState(() => _fecha = _fecha.copyWith(
+          hour: hora.hour, minute: hora.minute, second: 0, millisecond: 0, microsecond: 0));
+    }
   }
 
-  void _quitarEntrada(int indice) {
-    setState(() => _entradas.removeAt(indice));
-  }
-
-  void _reordenar(int viejo, int nuevo) {
-    // `onReorderItem` (a diferencia de `onReorder`, deprecado) ya entrega
-    // `nuevo` ajustado por el hueco que deja sacar el elemento de `viejo`
-    // — no hace falta restarle 1 a mano cuando se mueve hacia abajo.
-    setState(() {
-      final entrada = _entradas.removeAt(viejo);
-      _entradas.insert(nuevo, entrada);
-    });
+  Future<void> _cerrar() async {
+    if (_guardando) return;
+    if (_inicio != _actual &&
+        !await confirmar(context,
+            titulo: '¿Descartar los cambios?',
+            mensaje: 'Los cambios que hiciste en esta actividad no se guardarán.',
+            textoCancelar: 'Seguir editando',
+            textoConfirmar: 'Descartar',
+            tipo: TipoDialogo.destructivo)) {
+      return;
+    }
+    if (mounted) Navigator.pop(context);
   }
 
   Future<void> _guardar() async {
-    final nombre = _nombreController.text.trim();
-    if (nombre.isEmpty) {
+    if (_guardando) return;
+    if (_nombreController.text.trim().isEmpty) {
       _nombreController.marcar('Falta el nombre de la actividad', () => setState(() {}));
       return;
     }
+    final repo = context.read<ActividadRepository>();
+    final nav = Navigator.of(context);
     setState(() => _guardando = true);
-    final repositorio = context.read<ActividadRepository>();
-    final setlistOrdenado = [
-      for (var i = 0; i < _entradas.length; i++) _entradas[i].copyWith(orden: i),
-    ];
-    final existente = widget.actividadExistente;
-    if (existente == null) {
-      final nuevoId = await repositorio.crear(
-        Actividad(id: '', nombre: nombre, fecha: _fecha, setlist: setlistOrdenado),
-      );
-      if (!mounted) return;
-      // Reemplaza esta pantalla (no la apila) para que "atrás" desde el
-      // detalle nuevo vuelva a Setlists, no al formulario ya guardado.
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => DetalleActividadScreen(actividadId: nuevoId),
-        ),
-      );
+    try {
+      if (_edita) {
+        await repo.guardarPrograma(_actual);
+        if (mounted) nav.pop();
+      } else {
+        final id = await repo.crear(_actual);
+        if (mounted) {
+          nav.pushReplacement(
+              MaterialPageRoute(builder: (_) => DetalleActividadScreen(actividadId: id)));
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _guardando = false);
+        mostrarToast(context, 'No se pudo guardar la actividad', tipo: TipoToast.error);
+      }
+    }
+  }
+
+  Future<void> _bloques(_DatosFormulario d) async {
+    final resultado = await showModalBottomSheet<ResultadoBloques>(
+        context: context,
+        showDragHandle: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (_) => BloquesSetlistSheet(
+            datos: _datos, ritmos: d.ritmos, plantillas: d.plantillas, plantilla: _plantilla));
+    if (resultado == null || !mounted) return;
+    setState(() {
+      _datos = resultado.datos;
+      _plantilla = resultado.plantilla;
+    });
+    if (_plantilla != null) {
+      await context
+          .read<PreferenciasService>()
+          .recordarPlantilla(context.read<Equipo>().id, _plantilla!.id);
+    }
+  }
+
+  Future<void> _nuevo(_DatosFormulario d) async {
+    final b = await editarBloque(context, d.ritmos, orden: _datos.bloques.length);
+    if (b != null && mounted) setState(() => _datos.agregar(b));
+  }
+
+  Future<void> _agregar(_DatosFormulario d, [BloqueSetlist? bloque]) async {
+    if (d.canciones.isEmpty) {
+      mostrarToast(context, 'Agrega una alabanza al repertorio primero');
       return;
     }
-    await repositorio.actualizar(
-      existente.id,
-      existente.copyWith(nombre: nombre, fecha: _fecha, setlist: setlistOrdenado),
-    );
-    if (!mounted) return;
-    Navigator.of(context).pop();
+    if (_datos.bloques.isEmpty) {
+      await _nuevo(d);
+      if (!mounted || _datos.bloques.isEmpty) return;
+    }
+    final entrada = await showDialog<SetlistEntry>(
+        context: context,
+        builder: (_) =>
+            _DialogoEntradaSetlist(canciones: d.canciones, miembros: d.miembros, bloque: bloque));
+    if (!mounted || entrada == null) return;
+    final cancion = d.canciones.firstWhere((c) => c.id == entrada.cancionId);
+    final id = bloque?.id ?? bloqueSugerido(cancion, _datos.ordenados) ?? _datos.bloques.first.id;
+    setState(() =>
+        _datos.filas[id]!.add(entrada.copyWith(bloqueId: id, orden: _datos.filas[id]!.length)));
+  }
+
+  Future<void> _eliminar(Miembro yo) async {
+    if (await eliminarActividad(context, widget.actividadExistente!, yo) && mounted) {
+      Navigator.pop(context, true);
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final editando = widget.actividadExistente != null;
-    final duplicando = widget.duplicarDesde != null;
+  Widget build(BuildContext context) => FutureBuilder<_DatosFormulario>(
+      future: _futuro,
+      builder: (context, snap) {
+        final d = snap.data;
+        if (d == null) {
+          return Scaffold(
+              appBar: AppBar(title: Text(_titulo)),
+              body: snap.hasError
+                  ? Center(
+                      child: TextButton(
+                          onPressed: () => setState(() => _futuro = _cargar()),
+                          child: const Text('No se pudo cargar. Reintentar')))
+                  : EsperaConAviso(onReintentar: () => setState(() => _futuro = _cargar())));
+        }
+        final tema = Theme.of(context);
+        final yo = d.yo;
+        final azul = azulSetlist(context);
+        final estiloTitulo =
+            tema.textTheme.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.w800);
+        return PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (salio, _) {
+              if (!salio) _cerrar();
+            },
+            child: Scaffold(
+                appBar: AppBar(
+                    titleSpacing: 0,
+                    leading: IconButton(
+                        onPressed: _guardando ? null : _cerrar,
+                        tooltip: 'Cerrar',
+                        icon: const Icon(Icons.close)),
+                    title: Text(_titulo, style: estiloTitulo),
+                    actions: [
+                      TextButton(
+                          onPressed: _guardando ? null : _guardar,
+                          style: TextButton.styleFrom(foregroundColor: azul),
+                          child: Text(_edita ? 'Guardar' : 'Crear'))
+                    ]),
+                bottomNavigationBar: SafeArea(
+                    top: false,
+                    child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                        child: FilledButton(
+                            style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12))),
+                            onPressed: _guardando ? null : _guardar,
+                            child: Text(_guardando
+                                ? 'Guardando…'
+                                : _edita
+                                    ? 'Guardar cambios'
+                                    : 'Crear actividad')))),
+                body: AbsorbPointer(
+                    absorbing: _guardando,
+                    child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          TextField(
+                              controller: _nombreController,
+                              focusNode: _nombreController.foco,
+                              textCapitalization: TextCapitalization.sentences,
+                              decoration: _nombreController.decorar(const InputDecoration(
+                                  labelText: 'Nombre *', hintText: 'Ej. Culto dominical'))),
+                          const SizedBox(height: 18),
+                          const Text('Cuándo *', style: TextStyle(fontWeight: FontWeight.w700)),
+                          _fechas(),
+                          const SizedBox(height: 18),
+                          Row(children: [
+                            Expanded(
+                                child: Text(
+                                    'SETLIST · ${cantidadAlabanzas(_datos.entradas.length).toUpperCase()}',
+                                    style: TextStyle(
+                                        color: azul,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                        letterSpacing: 0.5))),
+                            TextButton(
+                                onPressed: () => _bloques(d), child: const Text('Editar bloques'))
+                          ]),
+                          EditorBloques(
+                              datos: _datos,
+                              ritmos: d.ritmos,
+                              canciones: d.canciones,
+                              miembros: d.miembros,
+                              agregar: (b) => _agregar(d, b),
+                              cambiar: () => setState(() {})),
+                          MarcoPunteado(
+                              child: TextButton.icon(
+                                  onPressed: () => _nuevo(d),
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('Nuevo bloque'))),
+                          TextButton.icon(
+                              onPressed: () => _agregar(d),
+                              icon: const Icon(Icons.library_music_outlined),
+                              label: const Text('Agregar al setlist')),
+                          Text(
+                              'Tú decides los bloques y su orden. Cada uno filtra qué alabanzas te ofrece al tocar +. Mantén presionada una alabanza para ver su resumen. Toca el enlace entre dos para engancharlas o soltarlas.',
+                              style: TextStyle(
+                                  fontSize: 12, color: tema.colorScheme.onSurfaceVariant)),
+                          if (_edita && yo != null && puedeEliminarActividades(yo))
+                            TextButton.icon(
+                                onPressed:
+                                    widget.actividadExistente!.enVivo ? null : () => _eliminar(yo),
+                                style: TextButton.styleFrom(
+                                    foregroundColor: ColoresAviso.of(context).peligroTexto),
+                                icon: const Icon(Icons.delete_outline),
+                                label: const Text('Eliminar actividad'))
+                        ])))));
+      });
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          editando
-              ? 'Editar actividad'
-              : duplicando
-                  ? 'Duplicar actividad'
-                  : 'Nueva actividad',
-        ),
-      ),
-      body: FutureBuilder<_DatosFormulario>(
-        future: _datosFuturo,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            return EsperaConAviso(onReintentar: _reintentarCarga);
-          }
-          final datos = snapshot.data!;
-          final cancionPorId = {for (final c in datos.canciones) c.id: c};
-          final nombrePorMiembroId = {
-            for (final m in datos.miembros) m.id: m.nombre,
-          };
-
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const EncabezadoSeccion('DATOS DE LA ACTIVIDAD'),
-              const SizedBox(height: 12),
-              TextField(
-                focusNode: _nombreController.foco,
-                controller: _nombreController,
-                decoration: _nombreController.decorar(const InputDecoration(
-                  labelText: 'Nombre *',
-                  hintText: 'Ej. Servicio dominical',
-                )),
-              ),
-              const SizedBox(height: 16),
-              InkWell(
-                onTap: _elegirFecha,
-                borderRadius: BorderRadius.circular(8),
-                child: InputDecorator(
-                  decoration: const InputDecoration(labelText: 'Fecha y hora *'),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        '${formatearFechaActividad(_fecha)} · '
-                        '${TimeOfDay.fromDateTime(_fecha).format(context)}',
-                      ),
-                      const Icon(Icons.calendar_today_outlined, size: 20),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const EncabezadoSeccion('SETLIST'),
-                  TextButton.icon(
-                    onPressed: datos.canciones.isEmpty ? null : () => _agregarCancion(datos),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Agregar canción'),
-                  ),
-                ],
-              ),
-              if (_entradas.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    datos.canciones.isEmpty
-                        ? 'Todavía no hay canciones en el repertorio para agregar.'
-                        : 'Todavía no agregaste ninguna canción.',
-                    style: tema.textTheme.bodyMedium
-                        ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                  ),
-                )
-              else
-                ReorderableListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _entradas.length,
-                  onReorderItem: _reordenar,
-                  itemBuilder: (context, i) {
-                    final entrada = _entradas[i];
-                    final cancion = cancionPorId[entrada.cancionId];
-                    final tonoResultante = cancion == null
-                        ? null
-                        : transponerTono(cancion.tonoOriginal, entrada.tonoAsignado);
-                    final cantante = nombrePorMiembroId[entrada.cantanteId];
-                    final tieneCantante = cantante != null && cantante.isNotEmpty;
-                    return Card(
-                      key: ValueKey(i),
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        leading: CircleAvatar(child: Text('${i + 1}')),
-                        title: Text(cancion?.titulo ?? 'Canción eliminada'),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (tonoResultante != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.music_note_outlined,
-                                        size: 14, color: tema.colorScheme.onSurfaceVariant),
-                                    const SizedBox(width: 4),
-                                    Text('Tono: $tonoResultante'),
-                                  ],
-                                ),
-                              ),
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.mic_outlined,
-                                      size: 14, color: tema.colorScheme.onSurfaceVariant),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    tieneCantante ? cantante : 'Sin cantante asignado',
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        isThreeLine: tonoResultante != null,
-                        trailing: IconButton(
-                          icon: const Icon(Icons.close),
-                          tooltip: 'Quitar',
-                          onPressed: () => _quitarEntrada(i),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              const SizedBox(height: 28),
-              FilledButton(
-                onPressed: _guardando ? null : _guardar,
-                child: _guardando
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.4),
-                      )
-                    : Text(editando ? 'Guardar cambios' : 'Crear actividad'),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '* obligatorio',
-                textAlign: TextAlign.center,
-                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-              ),
-            ]),
-          );
-        },
-      ),
-    );
+  Widget _fechas() {
+    final hoy = DateUtils.dateOnly(DateTime.now());
+    final manana = DateUtils.addDaysToDate(hoy, 1);
+    final domingo = DateUtils.addDaysToDate(hoy, 7 - hoy.weekday + (hoy.weekday >= 6 ? 7 : 0));
+    String corto(DateTime d) => diasSemana[d.weekday - 1].substring(0, 3);
+    String dia(DateTime d) => '${corto(d)[0].toUpperCase()}${corto(d).substring(1)} ${d.day}';
+    Widget ficha(DateTime fecha, String texto) => ChoiceChip(
+        showCheckmark: false,
+        label: Text(texto),
+        selected: DateUtils.isSameDay(fecha, _fecha),
+        onSelected: (_) => _dia(fecha));
+    Widget campo(String titulo, String valor, IconData icono, VoidCallback elegir) => Expanded(
+        child: InkWell(
+            onTap: elegir,
+            child: InputDecorator(
+                decoration: InputDecoration(
+                    labelText: titulo,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12)),
+                child: Row(children: [
+                  Icon(icono, size: 17),
+                  const SizedBox(width: 5),
+                  Expanded(
+                      child: Text(valor,
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)))
+                ]))));
+    return Column(children: [
+      SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(spacing: 6, children: [
+            ficha(hoy, 'Hoy · ${corto(hoy)} ${hoy.day}'),
+            ficha(manana, 'Mañana · ${corto(manana)} ${manana.day}'),
+            ficha(domingo, dia(domingo)),
+            ActionChip(label: const Text('Otra fecha…'), onPressed: _elegirFecha)
+          ])),
+      const SizedBox(height: 12),
+      Row(spacing: 8, children: [
+        campo('Fecha', '${dia(_fecha)} de ${meses[_fecha.month - 1].substring(0, 3)}.',
+            Icons.calendar_today_outlined, _elegirFecha),
+        campo('Hora', TimeOfDay.fromDateTime(_fecha).format(context), Icons.schedule, _elegirHora)
+      ])
+    ]);
   }
 }
 
 class _DialogoEntradaSetlist extends StatefulWidget {
-  const _DialogoEntradaSetlist({required this.canciones, required this.miembros});
+  const _DialogoEntradaSetlist({required this.canciones, required this.miembros, this.bloque});
+  final BloqueSetlist? bloque;
 
   final List<Cancion> canciones;
   final List<Miembro> miembros;
@@ -369,7 +414,10 @@ class _DialogoEntradaSetlist extends StatefulWidget {
 }
 
 class _DialogoEntradaSetlistState extends State<_DialogoEntradaSetlist> {
-  late Cancion _cancion = widget.canciones.first;
+  late final filtradas =
+      widget.canciones.where((c) => widget.bloque?.ritmoIds.contains(c.ritmoId) ?? false).toList();
+  late bool verTodo = filtradas.isEmpty;
+  late Cancion _cancion = verTodo ? widget.canciones.first : filtradas.first;
   String _cantanteId = '';
   int _tonoAsignado = 0;
 
@@ -383,17 +431,33 @@ class _DialogoEntradaSetlistState extends State<_DialogoEntradaSetlist> {
       titlePadding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
       contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
       actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-      title: const EncabezadoDialogo('Agregar canción'),
+      title: EncabezadoDialogo(
+          widget.bloque == null ? 'Agregar al setlist' : 'Agregar a ${widget.bloque!.nombre}'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (widget.bloque?.ritmoIds.isNotEmpty ?? false)
+              FilterChip(
+                  label: const Text('Ver todo el repertorio'),
+                  selected: verTodo,
+                  onSelected: filtradas.isEmpty
+                      ? null
+                      : (v) => setState(() {
+                            verTodo = v;
+                            if (!v && !filtradas.contains(_cancion)) {
+                              _cancion = filtradas.first;
+                              _tonoAsignado = 0;
+                            }
+                          })),
             DropdownButtonFormField<Cancion>(
+              isExpanded: true,
               initialValue: _cancion,
               decoration: const InputDecoration(labelText: 'Canción'),
               items: [
-                for (final c in widget.canciones) DropdownMenuItem(value: c, child: Text(c.titulo)),
+                for (final c in verTodo ? widget.canciones : filtradas)
+                  DropdownMenuItem(value: c, child: Text(c.titulo)),
               ],
               onChanged: (valor) => setState(() {
                 if (valor != null) {
@@ -404,6 +468,7 @@ class _DialogoEntradaSetlistState extends State<_DialogoEntradaSetlist> {
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _cantanteId,
               decoration: const InputDecoration(labelText: 'Cantante (opcional)'),
               items: [
@@ -414,8 +479,8 @@ class _DialogoEntradaSetlistState extends State<_DialogoEntradaSetlist> {
               onChanged: (valor) => setState(() => _cantanteId = valor ?? ''),
             ),
             const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
               children: [
                 Text('Tono para este día', style: tema.textTheme.labelLarge),
                 SelectorTonalidad(

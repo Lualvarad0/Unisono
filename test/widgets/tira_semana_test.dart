@@ -11,7 +11,7 @@ void main() {
     expect(etiquetaRelativa(hoy, hoy), 'Hoy');
     expect(etiquetaRelativa(DateTime(2026, 12, 20), hoy), 'Mañana');
     expect(etiquetaRelativa(DateTime(2026, 12, 25), hoy), 'En 6 días');
-    expect(etiquetaRelativa(DateTime(2026, 12, 26), hoy), isNull);
+    expect(etiquetaRelativa(DateTime(2026, 12, 26), hoy), '');
   });
   for (final oscuro in [true, false]) {
     testWidgets('Semana del 14 al 20 con texto ampliado, oscuro=$oscuro', (t) async {

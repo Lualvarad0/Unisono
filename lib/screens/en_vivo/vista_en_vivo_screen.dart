@@ -1,505 +1,375 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/genero_colores.dart';
+import '../../models/bloque_setlist.dart';
+import '../../models/nota.dart';
+import '../../services/en_vivo/recorrido_en_vivo.dart';
+import '../../services/en_vivo/sesion_en_vivo.dart';
+import '../../services/preferencias_service.dart';
+import '../../widgets/linea_chordpro_widget.dart';
+part 'contexto_en_vivo.dart';
+part 'navegacion_en_vivo.dart';
 
-import 'package:app_alabanzas/core/firestore/repositorio.dart';
-import 'package:app_alabanzas/models/actividad.dart';
-import 'package:app_alabanzas/models/cancion.dart';
-import 'package:app_alabanzas/models/chordpro/chordpro_modelo.dart';
-import 'package:app_alabanzas/models/miembro.dart';
-import 'package:app_alabanzas/repositories/miembro_repository.dart';
-import 'package:app_alabanzas/screens/actividades/actividad_utils.dart';
-import 'package:app_alabanzas/services/autenticacion_service.dart';
-import 'package:app_alabanzas/services/chordpro/chordpro_parser.dart';
-import 'package:app_alabanzas/services/preferencias_service.dart';
-import 'package:app_alabanzas/services/sync_local/conexion_local_service.dart';
+const _azul = Color(0xff7fa8ff),
+    _ambar = Color(0xfff2b65a),
+    _fondoNota = Color(0xff33270f),
+    _verde = Color(0xff7ce4a8),
+    _muted = Color(0xffbcc2cf);
+const _rotulo = TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .6);
 
-extension<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}
-
-/// Vista de escenario: una canción a pantalla completa, una sección a la
-/// vez, con tipografía grande para leer de lejos — 26–40px la letra,
-/// 15–17px el acorde (ver doc de `AppTheme`, "Vista de Músico y
-/// Cantante").
-///
-/// Quien tiene rol Músico o Líder ve letra + acordes; quien es solo
-/// Cantante ve nomás la letra, sin ruido visual.
-///
-/// El líder controla el avance (desliza/toca las flechas) y eso
-/// actualiza `Actividad.seccionActivaIndice` en Firestore en tiempo
-/// real; todo el que esté mirando esta misma canción activa sigue esa
-/// posición automáticamente, sin poder desviarse — es "transmitir" con
-/// lo que ya hay (Firestore), no la Capa 2 P2P que todavía no está
-/// conectada (ver `PrincipalShellScreen`). Si alguien abre una canción
-/// que no es la activa, la navega libre por su cuenta — no hay nada que
-/// seguir ahí.
+/// Comparte las dos fuentes de posición con la entrada, sin volver a
+/// suscribirse al cambiar de canción.
 class VistaEnVivoScreen extends StatefulWidget {
-  const VistaEnVivoScreen({
-    super.key,
-    required this.actividadId,
-    required this.cancionId,
-    required this.esLider,
-  });
-
-  final String actividadId;
-  final String cancionId;
-  final bool esLider;
-
+  const VistaEnVivoScreen({super.key, required this.sesion});
+  final SesionEnVivo sesion;
   @override
   State<VistaEnVivoScreen> createState() => _VistaEnVivoScreenState();
 }
 
 class _VistaEnVivoScreenState extends State<VistaEnVivoScreen> {
-  final _paginaController = PageController();
-
+  SesionEnVivo get s => widget.sesion;
+  late final PageController _paginas;
+  late final PreferenciasService _prefs;
+  late bool _acordes;
+  late final String _id;
+  late final ThemeData _tema = AppTheme.dark;
+  int _pagina = 0;
+  int? _entrada;
+  bool _saliendo = false;
+  final _chips = ScrollController();
+  late final bool _mantenerEncendida;
+  final _seleccion = GlobalKey();
   @override
   void initState() {
     super.initState();
-    // "Mantener pantalla encendida" (Perfil → Apariencia) solo aplica
-    // acá — la app en cualquier otra pantalla respeta el apagado normal
-    // del celular. Se apaga solo al salir (`dispose`), nunca queda
-    // prendida de más aunque la preferencia esté activa.
-    if (context.read<PreferenciasService>().mantenerPantallaEncendida) {
-      WakelockPlus.enable();
+    _prefs = context.read<PreferenciasService>();
+    _id = s.sesionId;
+    _acordes = s.puedeAcordes;
+    _pagina = s.indice < 0 ? 0 : s.indice;
+    _entrada = s.actual?.entradaIndice;
+    _paginas = PageController(initialPage: _pagina);
+    _mantenerEncendida = _prefs.mantenerPantallaEncendida;
+    if (_mantenerEncendida) WakelockPlus.enable();
+    s.addListener(_seguir);
+    _centrar();
+  }
+
+  void _centrar() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _seleccion.currentContext;
+      if (!mounted || ctx == null || !_chips.hasClients) return;
+      _chips.position.ensureVisible(ctx.findRenderObject()!,
+          alignment: .5, duration: const Duration(milliseconds: 180));
+    });
+  }
+
+  void _seguir() {
+    if (!mounted || _saliendo) return;
+    if (!s.incompatible && (!s.activa || (_id.isNotEmpty && s.sesionId != _id))) {
+      _saliendo = true;
+      final ruta = ModalRoute.of(context);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ruta != null) {
+          Navigator.popUntil(context, (r) => r == ruta);
+          Navigator.pop(context);
+        }
+      });
+      setState(() {});
+      return;
     }
+    final p = s.actual;
+    if (p != null && s.indice != _pagina) {
+      if (s.dirige && _entrada != p.entradaIndice) HapticFeedback.lightImpact();
+      _entrada = p.entradaIndice;
+      _pagina = s.indice;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _paginas.hasClients && _paginas.page?.round() != _pagina) {
+          _paginas.jumpToPage(_pagina);
+        }
+      });
+      _centrar();
+    }
+    setState(() {});
   }
 
   @override
   void dispose() {
-    WakelockPlus.disable();
-    _paginaController.dispose();
+    s.removeListener(_seguir);
+    if (_mantenerEncendida) WakelockPlus.disable();
+    _chips.dispose();
+    _paginas.dispose();
     super.dispose();
   }
 
-  void _irASeccion(int indice) {
-    if (!_paginaController.hasClients) return;
-    _paginaController.animateToPage(
-      indice,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeInOut,
-    );
+  Future<void> _salir(BuildContext ctx) async {
+    final detener = await showDialog<bool>(
+        context: ctx,
+        builder: (c) => AlertDialog(title: const Text('¿Salir del servicio?'), actions: [
+              TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Salir')),
+              if (s.dirige)
+                FilledButton(
+                    onPressed: () => Navigator.pop(c, true),
+                    child: const Text('Detener para todos'))
+            ]));
+    if (!mounted || detener == null || _saliendo) return;
+    _saliendo = true;
+    if (detener) s.detener();
+    Navigator.pop(context);
   }
 
-  Future<void> _transmitirSeccion(Actividad actividad, int indice) async {
-    if (!widget.esLider) return;
-    final repositorio = context.read<Repositorio<Actividad>>();
-    final conexionLocal = context.read<ConexionLocalService>();
-    await repositorio.actualizar(
-      actividad.id,
-      actividad.copyWith(cancionActivaId: widget.cancionId, seccionActivaIndice: indice),
-    );
-    // Además de Firestore: por red local, para que quien esté cerca lo
-    // vea al toque aunque no haya internet en el lugar — ver
-    // `ConexionLocalService`.
-    await conexionLocal.transmitir(
-          EstadoEnVivoLocal(
-            actividadId: actividad.id,
-            cancionActivaId: widget.cancionId,
-            seccionActivaIndice: indice,
-          ),
-        );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final uid = context.read<AutenticacionService>().usuarioActual?.uid;
-    final preferencias = context.watch<PreferenciasService>();
-    return Scaffold(
-      body: FutureBuilder<Miembro?>(
-        future: uid == null
-            ? null
-            : context.read<MiembroRepository>().buscarPorUid(uid),
-        builder: (context, snapshotYo) {
-          final roles = snapshotYo.data?.roles ?? const <RolMiembro>[];
-          final puedeVerAcordes =
-              roles.contains(RolMiembro.musico) || roles.contains(RolMiembro.lider);
-          // El permiso por rol manda primero (Cantante nunca ve acordes);
-          // la preferencia personal solo puede apagarlos para quien sí
-          // podría verlos, no encenderlos para quien no debería.
-          final mostrarAcordes = puedeVerAcordes && preferencias.mostrarAcordes;
-          return StreamBuilder<Cancion?>(
-            stream: context
-                .read<Repositorio<Cancion>>()
-                .watchAll()
-                .map((l) => l.where((c) => c.id == widget.cancionId).firstOrNull),
-            builder: (context, snapshotCancion) {
-              final cancion = snapshotCancion.data;
-              if (cancion == null) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              return StreamBuilder<Actividad?>(
-                stream: context
-                    .read<Repositorio<Actividad>>()
-                    .watchAll()
-                    .map((l) => l.where((a) => a.id == widget.actividadId).firstOrNull),
-                builder: (context, snapshotActividad) {
-                  final actividadFirestore = snapshotActividad.data;
-                  final conexionLocal = context.read<ConexionLocalService>();
-                  return StreamBuilder<EstadoEnVivoLocal>(
-                    initialData: conexionLocal.ultimoEstado(widget.actividadId),
-                    stream: conexionLocal.estados
-                        .where((e) => e.actividadId == widget.actividadId),
-                    builder: (context, snapshotEstadoLocal) {
-                      final estadoLocal = snapshotEstadoLocal.data;
-                      // El estado que llega por red local (sin internet)
-                      // pisa al de Firestore mientras esté disponible —
-                      // ver doc de `ConexionLocalService`.
-                      final actividad =
-                          (actividadFirestore == null || estadoLocal == null)
-                              ? actividadFirestore
-                              : actividadFirestore.copyWith(
-                                  cancionActivaId: estadoLocal.cancionActivaId,
-                                  limpiarCancionActiva:
-                                      estadoLocal.cancionActivaId == null,
-                                  seccionActivaIndice: estadoLocal.seccionActivaIndice,
-                                );
-                      final entrada = actividad?.setlist
-                          .where((e) => e.cancionId == widget.cancionId)
-                          .firstOrNull;
-                      final cancionChordPro = ChordProParser.parse(cancion.contenidoChordPro)
-                          .transponer(entrada?.tonoAsignado ?? 0);
-                      final esCancionActiva =
-                          actividad != null && actividad.cancionActivaId == widget.cancionId;
-                      final siguiendoLider = !widget.esLider && esCancionActiva;
-
-                      if (siguiendoLider) {
-                        final indiceRemoto = actividad.seccionActivaIndice;
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (!_paginaController.hasClients) return;
-                          final actual = _paginaController.page?.round();
-                          if (actual != indiceRemoto) _irASeccion(indiceRemoto);
-                        });
-                      }
-
-                      return _Lector(
-                        tituloCancion: cancion.titulo,
-                        tonoResultante: entrada == null
-                            ? cancion.tonoOriginal
-                            : transponerTono(cancion.tonoOriginal, entrada.tonoAsignado),
-                        secciones: cancionChordPro.secciones,
-                        mostrarAcordes: mostrarAcordes,
-                        tamanoLetra: preferencias.tamanoLetra,
-                        paginaController: _paginaController,
-                        siguiendoLider: siguiendoLider,
-                        esLider: widget.esLider,
-                        transmitiendoEstaCancion: widget.esLider && esCancionActiva,
-                        onCambiarPagina: actividad == null
-                            ? null
-                            : (indice) => _transmitirSeccion(actividad, indice),
-                      );
-                    },
-                  );
-                },
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _Lector extends StatefulWidget {
-  const _Lector({
-    required this.tituloCancion,
-    required this.tonoResultante,
-    required this.secciones,
-    required this.mostrarAcordes,
-    required this.tamanoLetra,
-    required this.paginaController,
-    required this.siguiendoLider,
-    required this.esLider,
-    required this.transmitiendoEstaCancion,
-    required this.onCambiarPagina,
-  });
-
-  final String tituloCancion;
-  final String tonoResultante;
-  final List<SeccionChordPro> secciones;
-  final bool mostrarAcordes;
-  final TamanoLetra tamanoLetra;
-  final PageController paginaController;
-  final bool siguiendoLider;
-  final bool esLider;
-  final bool transmitiendoEstaCancion;
-  final ValueChanged<int>? onCambiarPagina;
-
-  @override
-  State<_Lector> createState() => _LectorState();
-}
-
-class _LectorState extends State<_Lector> {
-  int _paginaActual = 0;
-
-  void _onPageChanged(int indice) {
-    setState(() => _paginaActual = indice);
-    widget.onCambiarPagina?.call(indice);
+  void _tamano(BuildContext ctx) {
+    showModalBottomSheet<void>(
+        context: ctx,
+        showDragHandle: true,
+        builder: (c) => SafeArea(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final valor in TamanoLetra.values)
+                ListTile(
+                    title: Text(valor.etiqueta),
+                    selected: valor == _prefs.tamanoLetra,
+                    onTap: () {
+                      _prefs.cambiarTamanoLetra(valor);
+                      Navigator.pop(c);
+                    })
+            ])));
   }
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    if (widget.secciones.isEmpty) {
-      return SafeArea(
-        child: Column(
-          children: [
-            _Encabezado(
-              titulo: widget.tituloCancion,
-              tono: widget.tonoResultante,
-              transmitiendo: widget.transmitiendoEstaCancion,
-              siguiendoLider: widget.siguiendoLider,
-            ),
-            Expanded(
-              child: Center(
-                child: Text(
-                  'Esta alabanza todavía no tiene letra cargada.',
-                  style: tema.textTheme.bodyLarge
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return SafeArea(
-      child: Column(
-        children: [
-          _Encabezado(
-            titulo: widget.tituloCancion,
-            tono: widget.tonoResultante,
-            transmitiendo: widget.transmitiendoEstaCancion,
-            siguiendoLider: widget.siguiendoLider,
-          ),
-          Expanded(
-            child: PageView.builder(
-              controller: widget.paginaController,
-              physics: widget.siguiendoLider
-                  ? const NeverScrollableScrollPhysics()
-                  : const PageScrollPhysics(),
-              onPageChanged: _onPageChanged,
-              itemCount: widget.secciones.length,
-              itemBuilder: (context, i) => _SeccionEnVivo(
-                seccion: widget.secciones[i],
-                mostrarAcordes: widget.mostrarAcordes,
-                tamanoLetra: widget.tamanoLetra,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _BotonSeccion(
-                  icon: Icons.chevron_left,
-                  onPressed: _paginaActual == 0
-                      ? null
-                      : () => widget.paginaController.previousPage(
-                            duration: const Duration(milliseconds: 280),
-                            curve: Curves.easeInOut,
-                          ),
-                ),
-                Text(
-                  '${_paginaActual + 1} / ${widget.secciones.length}',
-                  style: tema.textTheme.titleMedium
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                ),
-                _BotonSeccion(
-                  icon: Icons.chevron_right,
-                  onPressed: _paginaActual >= widget.secciones.length - 1
-                      ? null
-                      : () => widget.paginaController.nextPage(
-                            duration: const Duration(milliseconds: 280),
-                            curve: Curves.easeInOut,
-                          ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    final escala = context.watch<PreferenciasService>().tamanoLetra.tamanoBaseLetra / 28;
+    return Theme(
+        data: _tema,
+        child: Builder(builder: (ctx) {
+          final p = s.actual;
+          if (s.incompatible || p == null || !s.completo) {
+            return Scaffold(
+                appBar: AppBar(leading: const CloseButton()),
+                body: Center(
+                    child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(s.incompatible
+                            ? avisoVersion
+                            : 'Esperando el programa actualizado.'))));
+          }
+          final cambio = cambioAlTerminar(s.pasos, s.indice);
+          final proximo = siguiente(s.pasos, s.indice);
+          return PopScope(
+              canPop: false,
+              onPopInvokedWithResult: (salio, resultado) {
+                if (!salio) _salir(ctx);
+              },
+              child: Scaffold(body: SafeArea(child: LayoutBuilder(builder: (context, lim) {
+                final compacto = lim.maxWidth <= 380 ||
+                    lim.maxHeight < 740 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 17;
+                return Column(children: [
+                  Row(children: [
+                    IconButton(
+                        tooltip: 'Salir',
+                        onPressed: () => _salir(ctx),
+                        icon: const Icon(Icons.close)),
+                    Expanded(
+                        child: Text(
+                            s.dirige
+                                ? 'DIRIGIENDO · ${s.conectados} conectados'
+                                : 'SIGUIENDO A ${s.lider}',
+                            style: _rotulo.copyWith(color: s.dirige ? _verde : _azul),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis)),
+                    Text('Alabanza ${p.entradaIndice + 1} de ${s.entradas.length}',
+                        style: const TextStyle(fontSize: 12, color: _muted)),
+                    const SizedBox(width: 10)
+                  ]),
+                  if (s.sinConexion)
+                    const Text('Sin conexión con el equipo', style: TextStyle(color: _ambar)),
+                  ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: lim.maxHeight * .37),
+                      child: SingleChildScrollView(
+                          key: ValueKey(p.entradaIndice),
+                          child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              child: _Contexto(
+                                  key: ValueKey(p.entradaIndice), s: s, compacto: compacto)))),
+                  SizedBox(
+                      height: 48,
+                      child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          controller: _chips,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Row(children: [
+                            for (final (i, paso) in s.pasos.indexed)
+                              if (paso.mismaParte(p))
+                                Center(
+                                    child: Padding(
+                                        padding: const EdgeInsets.only(right: 6),
+                                        child: OutlinedButton(
+                                            key: s.indice == i ? _seleccion : null,
+                                            style: OutlinedButton.styleFrom(
+                                                minimumSize: const Size(44, 36),
+                                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                                backgroundColor:
+                                                    s.indice == i ? AppTheme.acento : null,
+                                                foregroundColor:
+                                                    i < s.indice ? _muted : Colors.white,
+                                                disabledForegroundColor:
+                                                    i < s.indice ? _muted : Colors.white,
+                                                disabledBackgroundColor:
+                                                    i == s.indice ? AppTheme.acento : null,
+                                                side: BorderSide(
+                                                    color: i == s.indice
+                                                        ? AppTheme.acento
+                                                        : Colors.white24)),
+                                            onPressed: s.dirige ? () => s.ir(i) : null,
+                                            child: Text(
+                                                '${i < s.indice ? '✓ ' : ''}${paso.etiquetaVuelta}'))))
+                          ]))),
+                  Expanded(
+                      child: PageView.builder(
+                          controller: _paginas,
+                          physics: s.dirige
+                              ? const PageScrollPhysics()
+                              : const NeverScrollableScrollPhysics(),
+                          itemCount: s.pasos.length,
+                          onPageChanged: (i) {
+                            if (s.dirige && i != s.indice) s.ir(i);
+                          },
+                          itemBuilder: (_, i) => _Letra(
+                              key: ValueKey((i, s.extra)),
+                              paso: s.pasos[i],
+                              proximo: siguiente(s.pasos, i),
+                              extra: i == s.indice ? s.extra : 0,
+                              acordes: _acordes,
+                              escala: escala))),
+                  if (cambio != null) _Aviso(p: p, cambio: cambio, proximo: proximo!),
+                  if (s.dirige)
+                    _Controles(s: s)
+                  else
+                    Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(children: [
+                          if (!s.puedeAcordes)
+                            const Expanded(
+                                child: Text('Entraste como Cantante · solo letra',
+                                    style: TextStyle(fontSize: 12, color: _muted)))
+                          else
+                            Expanded(
+                                child: TextButton(
+                                    onPressed: () => setState(() => _acordes = !_acordes),
+                                    child: Text(_acordes ? 'Ver solo letra' : 'Ver acordes'))),
+                          TextButton(onPressed: () => _tamano(ctx), child: const Text('A− A+'))
+                        ]))
+                ]);
+              }))));
+        }));
   }
 }
 
-class _Encabezado extends StatelessWidget {
-  const _Encabezado({
-    required this.titulo,
-    required this.tono,
-    required this.transmitiendo,
-    required this.siguiendoLider,
-  });
-
-  final String titulo;
-  final String tono;
-  final bool transmitiendo;
-  final bool siguiendoLider;
-
+class _Letra extends StatelessWidget {
+  const _Letra(
+      {super.key,
+      required this.paso,
+      required this.proximo,
+      required this.extra,
+      required this.acordes,
+      required this.escala});
+  final PasoEnVivo paso;
+  final PasoEnVivo? proximo;
+  final int extra;
+  final bool acordes;
+  final double escala;
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-      child: Row(
-        children: [
-          IconButton(
-            icon: const Icon(Icons.close),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  titulo,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                Text('Tono $tono',
-                    style: tema.textTheme.bodySmall
-                        ?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
-              ],
-            ),
-          ),
-          if (transmitiendo)
-            Chip(
-              avatar: Icon(Icons.sensors, size: 16, color: tema.colorScheme.primary),
-              label: const Text('Transmitiendo'),
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            )
-          else if (siguiendoLider)
-            Icon(Icons.sync, size: 20, color: tema.colorScheme.onSurfaceVariant),
-        ],
-      ),
-    );
-  }
-}
-
-/// Botón para pasar de sección durante el show — grande y con fondo
-/// sólido a propósito, no un `IconButton` chico: quien lo toca está
-/// tocando un instrumento a la vez, mirando de reojo, sin apuntar con
-/// precisión.
-class _BotonSeccion extends StatelessWidget {
-  const _BotonSeccion({required this.icon, required this.onPressed});
-
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton.filledTonal(
-      icon: Icon(icon),
-      iconSize: 36,
-      onPressed: onPressed,
-      style: IconButton.styleFrom(
-        minimumSize: const Size(72, 72),
-        shape: const CircleBorder(),
-      ),
-    );
-  }
-}
-
-/// Una sección completa (Verso 1, Coro, ...) a pantalla — letra grande
-/// (22–40px según el "Tamaño de letra" de Perfil → Apariencia) con el
-/// acorde chico arriba de cada palabra si `mostrarAcordes`, o solo la
-/// letra si no.
-class _SeccionEnVivo extends StatelessWidget {
-  const _SeccionEnVivo({
-    required this.seccion,
-    required this.mostrarAcordes,
-    required this.tamanoLetra,
-  });
-
-  final SeccionChordPro seccion;
-  final bool mostrarAcordes;
-  final TamanoLetra tamanoLetra;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    // Secciones largas se achican un poco para no desbordar la pantalla
-    // — mismo criterio que antes, ahora relativo al tamaño elegido en
-    // vez de a dos valores fijos.
-    final tamanoBase = tamanoLetra.tamanoBaseLetra;
-    final tamanoLetraFinal =
-        seccion.lineas.length > 6 ? tamanoBase - 8 : tamanoBase;
+    final p = paso, n = proximo;
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                seccion.etiqueta.toUpperCase(),
-                style: tema.textTheme.labelLarge?.copyWith(
-                  color: tema.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              // Solo aparece si esta parte puntual cambia de tono respecto
-              // al resto de la canción — popurrís/medleys. Ver doc de
-              // `SeccionChordPro.tonoBase`.
-              if (seccion.tonoBase != null) ...[
-                const SizedBox(width: 8),
-                Text(
-                  'Tono ${seccion.tonoBase}',
-                  style: tema.textTheme.labelLarge
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 12),
-          for (final linea in seccion.lineas)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: mostrarAcordes
-                  ? Wrap(
-                      children: [
-                        for (final segmento in linea.segmentos)
-                          if (segmento.acorde != null || segmento.letra.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 3),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SizedBox(
-                                    height: 20,
-                                    child: segmento.acorde != null
-                                        ? Text(
-                                            segmento.acorde.toString(),
-                                            style: TextStyle(
-                                              fontSize: 17,
-                                              fontWeight: FontWeight.w700,
-                                              color: tema.colorScheme.primary,
-                                            ),
-                                          )
-                                        : null,
-                                  ),
-                                  Text(
-                                    segmento.letra,
-                                    style: TextStyle(fontSize: tamanoLetraFinal, height: 1.3),
-                                  ),
-                                ],
-                              ),
-                            ),
-                      ],
-                    )
-                  : Text(
-                      linea.soloLetra,
-                      style: TextStyle(fontSize: tamanoLetraFinal, height: 1.3),
-                    ),
-            ),
-        ],
-      ),
-    );
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(
+              [
+                p.etiqueta.toUpperCase(),
+                if (p.vueltasTotales > 1) 'vuelta ${p.vuelta} de ${p.vueltasTotales}',
+                if (extra > 0) 'otra vez'
+              ].join(' · '),
+              style: _rotulo.copyWith(color: _azul)),
+          const SizedBox(height: 8),
+          for (final linea in p.seccion.lineas)
+            if (acordes && linea.esProgresion)
+              Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final e in linea.elementos)
+                      Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                              color: e.acorde ? AppTheme.colorFichaAcorde(Brightness.dark) : null,
+                              borderRadius: BorderRadius.circular(10)),
+                          child: Text(e.texto,
+                              style: TextStyle(
+                                  fontSize: (e.acorde ? 24 : 17) * escala,
+                                  color: e.acorde ? _azul : _muted,
+                                  fontWeight: FontWeight.w800)))
+                  ])
+            else if (acordes)
+              LineaChordProWidget(linea: linea, tamanoLetra: 28, tamanoAcorde: 17, escala: escala)
+            else if (!linea.esProgresion)
+              Text(linea.soloLetra,
+                  style: TextStyle(fontSize: 32 * escala, height: 1.25, color: Colors.white)),
+          if (!acordes && p.seccion.lineas.every((l) => l.esProgresion))
+            const Text('Instrumental', style: TextStyle(fontSize: 24, color: _muted)),
+          if (!acordes && n != null) ...[
+            const SizedBox(height: 20),
+            LayoutBuilder(
+                builder: (_, b) => Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: List.generate((b.maxWidth / 9).floor(),
+                        (_) => Container(width: 4, height: 1, color: _muted)))),
+            const SizedBox(height: 12),
+            Text('SIGUE · ${n.etiqueta.toUpperCase()}', style: _rotulo.copyWith(color: _muted)),
+            Text(
+                !p.mismaParte(n)
+                    ? n.titulo
+                    : n.seccion.lineas
+                            .where((l) => !l.esProgresion && l.soloLetra.trim().isNotEmpty)
+                            .firstOrNull
+                            ?.soloLetra ??
+                        'Instrumental',
+                style: const TextStyle(color: _muted, fontSize: 21))
+          ]
+        ]));
   }
+}
+
+class _Aviso extends StatelessWidget {
+  const _Aviso({required this.p, required this.cambio, required this.proximo});
+  final PasoEnVivo p, proximo;
+  final CambioProximo cambio;
+  @override
+  Widget build(BuildContext context) => Container(
+      color: _fondoNota,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(children: [
+        const Icon(Icons.link, color: _ambar),
+        const SizedBox(width: 8),
+        Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('DESPUÉS DE ESTE ${p.etiqueta.toUpperCase()}',
+              style: _rotulo.copyWith(color: _ambar), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(
+              [
+                '${(proximo.parteIndice ?? proximo.entradaIndice) + 1}',
+                cambio.titulo,
+                cambio.primeraSeccion,
+                if (cambio.cambiaTono) 'cambia a ${cambio.tono}',
+                if (cambio.sinPausa) 'sin pausa'
+              ].join(' · '),
+              style: const TextStyle(color: _ambar, fontWeight: FontWeight.w700, fontSize: 13),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis)
+        ]))
+      ]));
 }
