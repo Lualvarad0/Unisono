@@ -52,11 +52,11 @@ class ImportarLacuerdaService {
       case 'invalid-argument':
         return e.message ?? 'Esa URL no se pudo importar.';
       case 'not-found':
-        return 'No se encontró esa canción — revisá la URL.';
+        return 'No se encontró esa canción — revisa la URL.';
       case 'unavailable':
-        return 'No se pudo conectar con lacuerda.net — probá de nuevo en un rato.';
+        return 'No se pudo conectar con lacuerda.net — prueba de nuevo en un rato.';
       case 'resource-exhausted':
-        return 'Demasiados intentos — esperá un momento y probá de nuevo.';
+        return 'Demasiados intentos — espera un momento y prueba de nuevo.';
       case 'unauthenticated':
         return 'Hace falta estar logueado.';
       default:

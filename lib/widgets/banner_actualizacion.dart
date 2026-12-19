@@ -1,3 +1,4 @@
+import 'package:app_alabanzas/widgets/banner_unisono.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -26,62 +27,27 @@ class _BannerActualizacionState extends State<BannerActualizacion> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<VersionDisponible?>(
-      stream: context.read<ActualizacionService>().watchVersionDisponible(),
-      builder: (context, snapshot) {
-        final disponible = snapshot.data;
-        if (disponible == null || disponible.version == _versionDescartada) {
-          return const SizedBox.shrink();
-        }
-        final tema = Theme.of(context);
-        return Material(
-          color: tema.colorScheme.secondaryContainer,
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-              child: Row(
-                children: [
-                  Icon(Icons.system_update_outlined,
-                      color: tema.colorScheme.onSecondaryContainer),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Hay una versión nueva (${disponible.version})',
-                          style: tema.textTheme.labelLarge?.copyWith(
-                            color: tema.colorScheme.onSecondaryContainer,
-                          ),
-                        ),
-                        if (disponible.notas != null &&
-                            disponible.notas!.trim().isNotEmpty)
-                          Text(
-                            disponible.notas!,
-                            style: tema.textTheme.bodySmall?.copyWith(
-                              color: tema.colorScheme.onSecondaryContainer,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () =>
-                        launchUrl(Uri.parse(_urlDescarga), mode: LaunchMode.externalApplication),
-                    child: const Text('Descargar'),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    tooltip: 'Cerrar',
-                    onPressed: () => setState(() => _versionDescartada = disponible.version),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
+        stream: context.read<ActualizacionService>().watchVersionDisponible(),
+        builder: (context, snapshot) {
+          final disponible = snapshot.data;
+          if (disponible == null || disponible.version == _versionDescartada) {
+            return const SizedBox.shrink();
+          }
+          return SafeArea(
+              bottom: false,
+              child: BannerUnisono(
+                  icono: Icons.system_update_outlined,
+                  titulo: 'Hay una versión nueva (${disponible.version})',
+                  mensaje: disponible.notas?.trim() ?? '',
+                  acciones: [
+                    OutlinedButton(
+                        onPressed: () => setState(() => _versionDescartada = disponible.version),
+                        child: const Text('Después')),
+                    FilledButton(
+                        onPressed: () => launchUrl(Uri.parse(_urlDescarga),
+                            mode: LaunchMode.externalApplication),
+                        child: const Text('Descargar'))
+                  ]));
+        });
   }
 }

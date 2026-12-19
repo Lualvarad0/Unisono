@@ -1,3 +1,5 @@
+import 'package:app_alabanzas/widgets/acciones_dialogo.dart';
+import 'package:app_alabanzas/widgets/dialogo_unisono.dart';
 import 'package:flutter/material.dart';
 
 import 'package:app_alabanzas/models/chordpro/chordpro_modelo.dart';
@@ -132,8 +134,7 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
     for (final s in _secciones) {
       final ocurrencia = (conteoPorTipo[s.tipo] ?? 0) + 1;
       conteoPorTipo[s.tipo] = ocurrencia;
-      resultado[s] =
-          ocurrencia == 1 ? _nombreTipo[s.tipo]! : '${_nombreTipo[s.tipo]} $ocurrencia';
+      resultado[s] = ocurrencia == 1 ? _nombreTipo[s.tipo]! : '${_nombreTipo[s.tipo]} $ocurrencia';
     }
     return resultado;
   }
@@ -143,8 +144,7 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
     final secciones = <SeccionChordPro>[];
     for (final s in _secciones) {
       final lineas = s.lineas
-          .where((l) =>
-              l.acordesPorPosicion.isNotEmpty || l.letraController.text.trim().isNotEmpty)
+          .where((l) => l.acordesPorPosicion.isNotEmpty || l.letraController.text.trim().isNotEmpty)
           .map((l) => EditorSimpleConversor.aLinea(
                 _lineaAcordesDesdePosiciones(l.acordesPorPosicion),
                 l.letraController.text,
@@ -179,30 +179,14 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
       Navigator.of(context).pop();
       return;
     }
-    final descartar = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('¿Descartar los cambios?'),
-        content: const Text(
-          'La letra y los acordes que escribiste en esta pantalla todavía '
-          'no se guardaron en la canción.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Seguir editando'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Descartar'),
-          ),
-        ],
-      ),
-    );
-    if (descartar == true && mounted) Navigator.of(context).pop();
+    final descartar = await confirmar(context,
+        titulo: '¿Descartar los cambios?',
+        mensaje:
+            'La letra y los acordes que escribiste en esta pantalla todavía no se guardaron en la canción.',
+        textoCancelar: 'Seguir editando',
+        textoConfirmar: 'Descartar',
+        tipo: TipoDialogo.destructivo);
+    if (descartar && mounted) Navigator.of(context).pop();
   }
 
   /// Encadena el diálogo de acordes a la próxima línea con palabras (de
@@ -277,80 +261,79 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
         _confirmarSalirSinGuardar();
       },
       child: Scaffold(
-      appBar: AppBar(
-        title: const Text('Letra y acordes'),
-        actions: [
-          TextButton(onPressed: _confirmar, child: const Text('Listo')),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          Text(
-            'Escribí (o pegá) la letra y tocá arriba de una palabra para '
-            'ponerle un acorde.',
-            style: tema.textTheme.bodySmall
-                ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 16),
-          ReorderableListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _secciones.length,
-            onReorderItem: _reordenarSecciones,
-            itemBuilder: (context, i) {
-              final seccion = _secciones[i];
-              return _SeccionEditor(
-                key: ObjectKey(seccion),
-                indice: i,
-                seccion: seccion,
-                etiqueta: etiquetas[seccion]!,
-                onCambiar: () => setState(() {}),
-                onAbrirAcordes: _abrirAcordesEn,
-                onDuplicar: () => _duplicarSeccion(seccion),
-                onQuitar: _secciones.length > 1 ? () => _quitarSeccion(seccion) : null,
-              );
-            },
-          ),
-          OutlinedButton.icon(
-            onPressed: _agregarSeccion,
-            icon: const Icon(Icons.add),
-            label: const Text('Agregar sección'),
-          ),
-          if (vistaPrevia.secciones.isNotEmpty) ...[
-            const Divider(height: 40),
+        appBar: AppBar(
+          title: const Text('Letra y acordes'),
+          actions: [
+            TextButton(onPressed: _confirmar, child: const Text('Listo')),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
             Text(
-              'VISTA PREVIA',
-              style: tema.textTheme.labelLarge
-                  ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+              'Escribe (o pega) la letra y toca arriba de una palabra para '
+              'ponerle un acorde.',
+              style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
             ),
-            const SizedBox(height: 12),
-            for (final seccion in vistaPrevia.secciones) ...[
-              Row(
-                children: [
-                  Text(
-                    seccion.etiqueta.toUpperCase(),
-                    style: tema.textTheme.labelLarge?.copyWith(
-                      color: tema.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (seccion.tonoBase != null) ...[
-                    const SizedBox(width: 8),
-                    Text(
-                      'Tono ${seccion.tonoBase}',
-                      style: tema.textTheme.labelMedium
-                          ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                    ),
-                  ],
-                ],
+            const SizedBox(height: 16),
+            ReorderableListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _secciones.length,
+              onReorderItem: _reordenarSecciones,
+              itemBuilder: (context, i) {
+                final seccion = _secciones[i];
+                return _SeccionEditor(
+                  key: ObjectKey(seccion),
+                  indice: i,
+                  seccion: seccion,
+                  etiqueta: etiquetas[seccion]!,
+                  onCambiar: () => setState(() {}),
+                  onAbrirAcordes: _abrirAcordesEn,
+                  onDuplicar: () => _duplicarSeccion(seccion),
+                  onQuitar: _secciones.length > 1 ? () => _quitarSeccion(seccion) : null,
+                );
+              },
+            ),
+            OutlinedButton.icon(
+              onPressed: _agregarSeccion,
+              icon: const Icon(Icons.add),
+              label: const Text('Agregar sección'),
+            ),
+            if (vistaPrevia.secciones.isNotEmpty) ...[
+              const Divider(height: 40),
+              Text(
+                'VISTA PREVIA',
+                style:
+                    tema.textTheme.labelLarge?.copyWith(color: tema.colorScheme.onSurfaceVariant),
               ),
-              for (final linea in seccion.lineas) LineaChordProWidget(linea: linea),
               const SizedBox(height: 12),
+              for (final seccion in vistaPrevia.secciones) ...[
+                Row(
+                  children: [
+                    Text(
+                      seccion.etiqueta.toUpperCase(),
+                      style: tema.textTheme.labelLarge?.copyWith(
+                        color: tema.colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (seccion.tonoBase != null) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        'Tono ${seccion.tonoBase}',
+                        style: tema.textTheme.labelMedium
+                            ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ],
+                ),
+                for (final linea in seccion.lineas) LineaChordProWidget(linea: linea),
+                const SizedBox(height: 12),
+              ],
             ],
           ],
-        ],
-      ),
+        ),
       ),
     );
   }
@@ -465,8 +448,7 @@ class _SeccionEditor extends StatelessWidget {
                       helperText: 'Se va a llamar "$etiqueta"',
                     ),
                     items: [
-                      for (final tipo
-                          in TipoSeccion.values.where((t) => t != TipoSeccion.otra))
+                      for (final tipo in TipoSeccion.values.where((t) => t != TipoSeccion.otra))
                         DropdownMenuItem(value: tipo, child: Text(_nombreTipo[tipo]!)),
                     ],
                     onChanged: (tipo) {
@@ -507,8 +489,7 @@ class _SeccionEditor extends StatelessWidget {
                           leading: Icon(Icons.delete_outline,
                               color: Theme.of(context).colorScheme.error),
                           title: Text('Quitar sección',
-                              style:
-                                  TextStyle(color: Theme.of(context).colorScheme.error)),
+                              style: TextStyle(color: Theme.of(context).colorScheme.error)),
                           contentPadding: EdgeInsets.zero,
                         ),
                       ),
@@ -522,8 +503,7 @@ class _SeccionEditor extends StatelessWidget {
                 key: ObjectKey(seccion.lineas[li]),
                 linea: seccion.lineas[li],
                 onCambiar: onCambiar,
-                onAbrirAcordes: (indicePalabra) =>
-                    onAbrirAcordes(indice, li, indicePalabra),
+                onAbrirAcordes: (indicePalabra) => onAbrirAcordes(indice, li, indicePalabra),
                 onQuitar: seccion.lineas.length > 1
                     ? () {
                         final linea = seccion.lineas[li];
@@ -589,27 +569,28 @@ class _DialogoPegarLetraState extends State<_DialogoPegarLetra> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Pegar letra'),
+      scrollable: true,
+      titlePadding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      title: const EncabezadoDialogo('Pegar letra'),
       content: TextField(
         controller: _controller,
         autofocus: true,
         maxLines: 8,
         minLines: 4,
         decoration: const InputDecoration(
-          hintText: 'Pegá o escribí varias líneas — cada renglón nuevo '
+          hintText: 'Pega o escribe varias líneas — cada renglón nuevo '
               'queda como una línea separada.',
           alignLabelWithHint: true,
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: _confirmar,
-          child: const Text('Agregar'),
-        ),
+        AccionesDialogo(
+            textoSecundario: 'Cancelar',
+            onSecundario: () => Navigator.of(context).pop(),
+            textoPrimario: 'Agregar',
+            onPrimario: _confirmar),
       ],
     );
   }
@@ -670,9 +651,9 @@ class _LineaEditor extends StatelessWidget {
                 // palabras tocables de abajo se ve como la misma letra
                 // repetida dos veces en vez de la zona para poner acordes.
                 Text(
-                  'ACORDES (tocá una palabra)',
-                  style: tema.textTheme.labelSmall
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                  'ACORDES (toca una palabra)',
+                  style:
+                      tema.textTheme.labelSmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 4),
                 Container(
@@ -705,12 +686,9 @@ class _LineaEditor extends StatelessWidget {
                                     children: [
                                       SizedBox(
                                         height: 18,
-                                        child: linea.acordesPorPosicion[
-                                                    palabras[i].inicio] !=
-                                                null
+                                        child: linea.acordesPorPosicion[palabras[i].inicio] != null
                                             ? Text(
-                                                linea.acordesPorPosicion[
-                                                    palabras[i].inicio]!,
+                                                linea.acordesPorPosicion[palabras[i].inicio]!,
                                                 style: _estiloMono.copyWith(
                                                   color: tema.colorScheme.primary,
                                                   fontWeight: FontWeight.w700,
@@ -771,7 +749,11 @@ class _DialogoAcordeSueltoState extends State<_DialogoAcordeSuelto> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Acorde'),
+      scrollable: true,
+      titlePadding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      title: const EncabezadoDialogo('Acorde'),
       content: TextField(
         controller: _controller,
         autofocus: true,
@@ -784,14 +766,11 @@ class _DialogoAcordeSueltoState extends State<_DialogoAcordeSuelto> {
         onSubmitted: (_) => Navigator.of(context).pop(_controller.text.trim()),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-          child: const Text('Guardar'),
-        ),
+        AccionesDialogo(
+            textoSecundario: 'Cancelar',
+            onSecundario: () => Navigator.of(context).pop(),
+            textoPrimario: 'Guardar',
+            onPrimario: () => Navigator.of(context).pop(_controller.text.trim())),
       ],
     );
   }
@@ -884,9 +863,12 @@ class _DialogoAcordesLineaState extends State<_DialogoAcordesLinea> {
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
     return AlertDialog(
-      title: Text('Acorde para "${widget.palabras[_indice].palabra}"'),
+      scrollable: true,
+      titlePadding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      title: EncabezadoDialogo('Acorde para "${widget.palabras[_indice].palabra}"'),
       content: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -907,8 +889,7 @@ class _DialogoAcordesLineaState extends State<_DialogoAcordesLinea> {
                 labelText: 'Acorde',
                 hintText: 'Ej. G, D/F#',
               ),
-              onSubmitted: (_) =>
-                  _esUltima ? _continuarEnSiguienteLinea() : _irA(_indice + 1),
+              onSubmitted: (_) => _esUltima ? _continuarEnSiguienteLinea() : _irA(_indice + 1),
             ),
           ),
           IconButton(
@@ -919,24 +900,14 @@ class _DialogoAcordesLineaState extends State<_DialogoAcordesLinea> {
         ],
       ),
       actions: [
-        SizedBox(
-          width: double.infinity,
-          child: TextButton(
-            onPressed: () {
+        AccionesDialogo(
+            textoSecundario: 'Quitar este acorde',
+            onSecundario: () {
               _controller.clear();
               setState(() {});
             },
-            style: TextButton.styleFrom(
-              foregroundColor: tema.colorScheme.error,
-              alignment: Alignment.centerLeft,
-            ),
-            child: const Text('Quitar este acorde'),
-          ),
-        ),
-        FilledButton(
-          onPressed: _cerrar,
-          child: const Text('Listo'),
-        ),
+            textoPrimario: 'Listo',
+            onPrimario: _cerrar)
       ],
     );
   }

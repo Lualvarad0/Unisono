@@ -48,31 +48,34 @@ class _EsperaConAvisoState extends State<EsperaConAviso> {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CircularProgressIndicator(),
-          if (_tardando) ...[
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(
-                'Esto está tardando más de lo normal — revisá tu conexión a internet.',
-                textAlign: TextAlign.center,
-                style: tema.textTheme.bodySmall
-                    ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-              ),
-            ),
-            if (widget.onReintentar != null) ...[
-              const SizedBox(height: 12),
-              TextButton(
-                onPressed: widget.onReintentar,
-                child: const Text('Reintentar'),
-              ),
-            ],
-          ],
-        ],
-      ),
-    );
+        child: SingleChildScrollView(
+            child: Card(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const SizedBox.square(dimension: 36, child: CircularProgressIndicator()),
+                      if (_tardando) ...[
+                        const SizedBox(height: 16),
+                        const Text('Está tardando más de lo normal',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 6),
+                        Text('Revisa tu conexión a internet.',
+                            textAlign: TextAlign.center,
+                            style:
+                                TextStyle(fontSize: 13, color: tema.colorScheme.onSurfaceVariant)),
+                        if (widget.onReintentar != null) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 40),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10))),
+                              onPressed: widget.onReintentar,
+                              child: const Text('Reintentar'))
+                        ]
+                      ]
+                    ])))));
   }
 }

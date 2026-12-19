@@ -1,3 +1,5 @@
+import 'package:app_alabanzas/widgets/toast_unisono.dart';
+import 'package:app_alabanzas/widgets/dialogo_unisono.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -25,12 +27,9 @@ class EquipoScreen extends StatelessWidget {
     final uid = context.read<AutenticacionService>().usuarioActual?.uid;
 
     return FutureBuilder<Miembro?>(
-      future: uid == null
-          ? null
-          : context.read<MiembroRepository>().buscarPorUid(uid),
+      future: uid == null ? null : context.read<MiembroRepository>().buscarPorUid(uid),
       builder: (context, snapshotYo) {
-        final esLider =
-            snapshotYo.data?.roles.contains(RolMiembro.lider) ?? false;
+        final esLider = snapshotYo.data?.roles.contains(RolMiembro.lider) ?? false;
         return Scaffold(
           appBar: AppBar(
             title: const Text('Mi equipo'),
@@ -53,8 +52,7 @@ class EquipoScreen extends StatelessWidget {
               if (!snapshot.hasData) {
                 return const EsperaConAviso();
               }
-              final integrantes = [...snapshot.data!]
-                ..sort((a, b) => a.nombre.compareTo(b.nombre));
+              final integrantes = [...snapshot.data!]..sort((a, b) => a.nombre.compareTo(b.nombre));
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
@@ -117,9 +115,7 @@ class _TarjetaCodigo extends StatelessWidget {
               tooltip: 'Copiar código',
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: codigo));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Código copiado')),
-                );
+                mostrarToast(context, 'Código copiado', tipo: TipoToast.exito);
               },
             ),
           ],
@@ -212,9 +208,7 @@ class _TarjetaMiembro extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final iniciales = miembro.nombre.trim().isEmpty
-        ? '?'
-        : miembro.nombre.trim()[0].toUpperCase();
+    final iniciales = miembro.nombre.trim().isEmpty ? '?' : miembro.nombre.trim()[0].toUpperCase();
 
     final foto = miembro.fotoUrl;
     final etiquetaInstrumento = miembro.etiquetaInstrumento(equipo);
@@ -228,7 +222,7 @@ class _TarjetaMiembro extends StatelessWidget {
             child: foto == null ? Text(iniciales) : null,
           ),
         ),
-        title: Text(esVos ? '${miembro.nombre} (vos)' : miembro.nombre),
+        title: Text(esVos ? '${miembro.nombre} (tú)' : miembro.nombre),
         subtitle: Wrap(
           spacing: 6,
           runSpacing: 4,
@@ -236,8 +230,7 @@ class _TarjetaMiembro extends StatelessWidget {
             if (miembro.roles.isEmpty)
               Text(
                 'Sin rol asignado',
-                style: tema.textTheme.bodySmall
-                    ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
               )
             else
               for (final rol in miembro.roles)
@@ -306,30 +299,13 @@ class _DialogoEditarMiembroState extends State<_DialogoEditarMiembro> {
   /// acción destructiva) — si confirma, cierra este diálogo entero con
   /// `eliminar: true` en vez de volver a mostrar el de edición.
   Future<void> _confirmarEliminar() async {
-    final confirmar = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('¿Eliminar del equipo?'),
-        content: Text(
-          '${widget.nombreIntegrante} va a perder el acceso a este equipo '
-          '— esto no se puede deshacer.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-    if (confirmar == true && mounted) {
+    final eliminar = await confirmar(context,
+        titulo: '¿Eliminar del equipo?',
+        mensaje:
+            '${widget.nombreIntegrante} va a perder el acceso a este equipo — esto no se puede deshacer.',
+        textoConfirmar: 'Eliminar',
+        tipo: TipoDialogo.destructivo);
+    if (eliminar && mounted) {
       Navigator.of(context).pop((
         roles: <RolMiembro>[],
         posicion: null,
@@ -341,7 +317,11 @@ class _DialogoEditarMiembroState extends State<_DialogoEditarMiembro> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Editar integrante'),
+      scrollable: true,
+      titlePadding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      title: const EncabezadoDialogo('Editar integrante'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -376,7 +356,7 @@ class _DialogoEditarMiembroState extends State<_DialogoEditarMiembro> {
               const SizedBox(height: 4),
               Text(
                 'Hay ${widget.tamanoGrupo} personas con este instrumento — '
-                'elegí cuál es cuál.',
+                'elige cuál es cuál.',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),

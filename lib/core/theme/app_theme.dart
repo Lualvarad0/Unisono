@@ -21,6 +21,9 @@ import 'package:google_fonts/google_fonts.dart';
 /// escalas de tipo separadas: preparación (13–25px) y en vivo (letra
 /// 26–40px, acorde 15–17px). Acá solo se fija la escala de preparación.
 class AppTheme {
+  static const peligro = Color(0xffc9344f);
+  static const toastTexto = Color(0xfff4f4f5);
+  static const toastAccion = Color(0xff9dbbff);
   AppTheme._();
 
   static const acento = Color(0xFF2F6FED);
@@ -101,7 +104,25 @@ class AppTheme {
       esOscuro ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
     );
 
+    final avisos = ColoresAviso(esOscuro);
+    final bordeError = OutlineInputBorder(
+        borderRadius: BorderRadius.circular(radio),
+        borderSide: const BorderSide(color: peligro, width: 2));
     return ThemeData(
+      dialogTheme: DialogThemeData(
+          backgroundColor: esOscuro ? colorScheme.surfaceContainer : colorScheme.surface,
+          elevation: 5,
+          shadowColor: Colors.black26,
+          surfaceTintColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
+      snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          insetPadding: const EdgeInsets.all(16),
+          backgroundColor: avisos.toastFondo,
+          contentTextStyle: const TextStyle(fontSize: 14, color: toastTexto),
+          actionTextColor: toastAccion,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
@@ -157,6 +178,7 @@ class AppTheme {
         actionsIconTheme: const IconThemeData(color: acento),
       ),
       inputDecorationTheme: InputDecorationTheme(
+        errorBorder: bordeError, focusedErrorBorder: bordeError,
         filled: true,
         fillColor: colorScheme.surfaceContainerHighest.withValues(
           alpha: esOscuro ? 0.4 : 0.7,
@@ -241,4 +263,19 @@ class AppTheme {
       ),
     );
   }
+}
+
+/// Paleta de avisos según el brillo del tema activo.
+class ColoresAviso {
+  const ColoresAviso(this.oscuro);
+  final bool oscuro;
+  static ColoresAviso of(BuildContext context) =>
+      ColoresAviso(Theme.of(context).brightness == Brightness.dark);
+  Color get peligroSuave => Color(oscuro ? 0xff3a1a21 : 0xfffdecef);
+  Color get peligroTexto => oscuro ? const Color(0xffff8fa3) : AppTheme.peligro;
+  Color get exito => Color(oscuro ? 0xff7bd88f : 0xff2e7d32);
+  Color get exitoSuave => Color(oscuro ? 0xff16281b : 0xffe8f5e9);
+  Color get infoSuave => Color(oscuro ? 0xff1e2a44 : 0xffeaf0fd);
+  Color get infoTexto => Color(oscuro ? 0xff7fa8ff : 0xff1f5bd6);
+  Color get toastFondo => Color(oscuro ? 0xff2e2e33 : 0xff1c1c1f);
 }

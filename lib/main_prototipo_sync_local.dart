@@ -46,8 +46,8 @@ class _SeleccionRolScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Elegí un rol para este celular.\n'
-                'Usá dos celulares reales, uno con cada rol.',
+                'Elige un rol para este celular.\n'
+                'Usa dos celulares reales, uno con cada rol.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),

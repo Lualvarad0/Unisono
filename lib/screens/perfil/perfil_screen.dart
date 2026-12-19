@@ -1,3 +1,4 @@
+import 'package:app_alabanzas/widgets/toast_unisono.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -102,9 +103,10 @@ class _ContenidoState extends State<_Contenido> {
           .actualizar(miembro.id, miembro.copyWith(fotoUrl: url));
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No pudimos subir la foto. Probá de nuevo.')),
-      );
+      mostrarToast(context, 'No pudimos subir la foto. Prueba de nuevo',
+          tipo: TipoToast.error, textoAccion: 'Reintentar', onAccion: () {
+        if (mounted) _cambiarFoto();
+      });
     } finally {
       if (mounted) setState(() => _subiendoFoto = false);
     }
@@ -115,8 +117,7 @@ class _ContenidoState extends State<_Contenido> {
     final tema = Theme.of(context);
     final miembro = widget.miembro;
     final nombre = miembro?.nombreCompleto ?? '';
-    final iniciales =
-        nombre.trim().isEmpty ? '?' : nombre.trim()[0].toUpperCase();
+    final iniciales = nombre.trim().isEmpty ? '?' : nombre.trim()[0].toUpperCase();
     final preferencias = context.watch<PreferenciasService>();
 
     return ListView(
@@ -146,15 +147,14 @@ class _ContenidoState extends State<_Contenido> {
                 Text(
                   nombre.isEmpty ? 'Sin nombre' : nombre,
                   textAlign: TextAlign.center,
-                  style: tema.textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   widget.email,
                   textAlign: TextAlign.center,
-                  style: tema.textTheme.bodyMedium
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                  style:
+                      tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
                 ),
                 if (miembro != null) ...[
                   const SizedBox(height: 14),
@@ -173,8 +173,7 @@ class _ContenidoState extends State<_Contenido> {
                           _Insignia(icono: Icons.badge_outlined, texto: rol.nombreVisible),
                       _Insignia(
                         icono: Icons.music_note_outlined,
-                        texto: miembro.etiquetaInstrumento(widget.equipo) ??
-                            'Sin instrumento',
+                        texto: miembro.etiquetaInstrumento(widget.equipo) ?? 'Sin instrumento',
                       ),
                     ],
                   ),
@@ -296,8 +295,8 @@ class _ContenidoState extends State<_Contenido> {
                     ThemeMode.light => 'Claro',
                     ThemeMode.dark => 'Oscuro',
                   },
-                  style: tema.textTheme.bodyMedium
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                  style:
+                      tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(width: 4),
                 const Icon(Icons.chevron_right),
@@ -315,8 +314,8 @@ class _ContenidoState extends State<_Contenido> {
               children: [
                 Text(
                   'v1',
-                  style: tema.textTheme.bodyMedium
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                  style:
+                      tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(width: 4),
                 const Icon(Icons.chevron_right),
@@ -387,8 +386,7 @@ class _Insignia extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             texto,
-            style: tema.textTheme.labelLarge
-                ?.copyWith(color: tema.colorScheme.onSurface),
+            style: tema.textTheme.labelLarge?.copyWith(color: tema.colorScheme.onSurface),
           ),
         ],
       ),

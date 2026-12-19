@@ -45,7 +45,7 @@ class ConexionLocalService {
 
   /// Arranca una sola vez por sesión (ver `PrincipalShellScreen`). Quien
   /// es líder anuncia este celular; el resto busca y se conecta solo al
-  /// primero que encuentra, sin ninguna pantalla de "elegí a quién
+  /// primero que encuentra, sin ninguna pantalla de "elige a quién
   /// conectarte" — a diferencia del prototipo, esto corre en segundo
   /// plano todo el tiempo que dure la sesión.
   Future<void> iniciar(

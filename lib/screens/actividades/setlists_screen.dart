@@ -83,7 +83,7 @@ class _SetlistsScreenState extends State<SetlistsScreen> {
                     padding: const EdgeInsets.all(24),
                     child: Text(
                       esLider
-                          ? 'Todavía no armaste ninguna actividad. Tocá '
+                          ? 'Todavía no armaste ninguna actividad. Toca '
                               '"+ Actividad" para crear una.'
                           : 'Todavía no hay actividades cargadas.',
                       textAlign: TextAlign.center,
