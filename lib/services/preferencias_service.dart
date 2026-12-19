@@ -114,4 +114,15 @@ class PreferenciasService extends ChangeNotifier {
   Future<void> recordarPlantilla(String equipoId, String plantillaId) async {
     await _prefs.setString('plantilla_setlist_$equipoId', plantillaId);
   }
+
+  bool yaEntro(String usuario, String sesion) =>
+      sesion.isNotEmpty && _prefs.getString('sesion_vivo_$usuario') == sesion;
+  Future<void> recordarSesion(String usuario, String sesion) async {
+    await _prefs.setString('sesion_vivo_$usuario', sesion);
+  }
+
+  bool notasPlegadas(String usuario) => _prefs.getBool('notas_vivo_$usuario') ?? false;
+  Future<void> plegarNotas(String usuario, bool valor) async {
+    await _prefs.setBool('notas_vivo_$usuario', valor);
+  }
 }

@@ -1,252 +1,300 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/firestore/repositorio.dart';
+import '../../models/cancion.dart';
+import '../../models/miembro.dart';
+import '../../models/ritmo.dart';
+import '../../repositories/actividad_repository.dart';
+import '../../repositories/miembro_repository.dart';
+import '../../repositories/nota_repository.dart';
+import '../../services/autenticacion_service.dart';
+import '../../services/chordpro/acorde.dart';
+import '../../services/conectividad_service.dart';
+import '../../services/en_vivo/sesion_en_vivo.dart';
+import '../../services/preferencias_service.dart';
+import '../../services/sync_local/conexion_local_service.dart';
+import '../../services/sync_local/permisos_sync_local.dart';
+import '../../widgets/dialogo_unisono.dart';
+import '../actividades/actividad_utils.dart';
+import '../actividades/componentes_setlist.dart';
+import 'vista_en_vivo_screen.dart';
 
-import 'package:app_alabanzas/core/firestore/repositorio.dart';
-import 'package:app_alabanzas/models/actividad.dart';
-import 'package:app_alabanzas/models/cancion.dart';
-import 'package:app_alabanzas/models/miembro.dart';
-import 'package:app_alabanzas/repositories/actividad_repository.dart';
-import 'package:app_alabanzas/repositories/miembro_repository.dart';
-import 'package:app_alabanzas/screens/actividades/actividad_utils.dart';
-import 'package:app_alabanzas/screens/en_vivo/vista_en_vivo_screen.dart';
-import 'package:app_alabanzas/services/autenticacion_service.dart';
-import 'package:app_alabanzas/services/sync_local/conexion_local_service.dart';
-
-/// Pestaña "En vivo": el setlist de la actividad de hoy (o si no hay
-/// ninguna hoy, la próxima más cercana, o si no hay futuras, la última
-/// que hubo) — listo para transmitir. El líder toca una canción para
-/// empezar a mostrarla en `VistaEnVivoScreen`; quien no es líder también
-/// puede tocar cualquier canción para verla, pero solo la que está
-/// marcada "En vivo ahora" sigue automáticamente al líder — ver doc de
-/// esa pantalla.
-class EnVivoScreen extends StatelessWidget {
+/// La entrada mantiene las suscripciones mientras la ruta del lector está encima.
+class EnVivoScreen extends StatefulWidget {
   const EnVivoScreen({super.key});
-
-  static Actividad? _elegirActividad(List<Actividad> actividades) {
-    if (actividades.isEmpty) return null;
-    final ahora = DateTime.now();
-    final hoy = DateTime(ahora.year, ahora.month, ahora.day);
-    for (final actividad in actividades) {
-      final fecha = DateTime(
-        actividad.fecha.year,
-        actividad.fecha.month,
-        actividad.fecha.day,
-      );
-      if (fecha == hoy) return actividad;
-    }
-    final futuras = actividades.where((a) => a.fecha.isAfter(ahora)).toList()
-      ..sort((a, b) => a.fecha.compareTo(b.fecha));
-    if (futuras.isNotEmpty) return futuras.first;
-    final pasadas = [...actividades]..sort((a, b) => b.fecha.compareTo(a.fecha));
-    return pasadas.first;
-  }
-
   @override
-  Widget build(BuildContext context) {
-    final uid = context.read<AutenticacionService>().usuarioActual?.uid;
-    return Scaffold(
-      appBar: AppBar(title: const Text('En vivo')),
-      body: FutureBuilder<Miembro?>(
-        future: uid == null ? null : context.read<MiembroRepository>().buscarPorUid(uid),
-        builder: (context, snapshotYo) {
-          final esLider = snapshotYo.data?.roles.contains(RolMiembro.lider) ?? false;
-          return StreamBuilder<List<Actividad>>(
-            stream: context.read<ActividadRepository>().watchOrdenadasPorFecha(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final actividad = _elegirActividad(snapshot.data!);
-              if (actividad == null) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'Todavía no hay actividades cargadas.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                    ),
-                  ),
-                );
-              }
-              return StreamBuilder<List<Cancion>>(
-                stream: context.read<Repositorio<Cancion>>().watchAll(),
-                builder: (context, snapshotCanciones) {
-                  final cancionPorId = {
-                    for (final c in snapshotCanciones.data ?? const <Cancion>[]) c.id: c,
-                  };
-                  return StreamBuilder<List<Miembro>>(
-                    stream: context.read<Repositorio<Miembro>>().watchAll(),
-                    builder: (context, snapshotMiembros) {
-                      final nombrePorMiembroId = {
-                        for (final m in snapshotMiembros.data ?? const <Miembro>[]) m.id: m.nombre,
-                      };
-                      final conexionLocal = context.read<ConexionLocalService>();
-                      return StreamBuilder<EstadoEnVivoLocal>(
-                        initialData: conexionLocal.ultimoEstado(actividad.id),
-                        stream: conexionLocal.estados.where((e) => e.actividadId == actividad.id),
-                        builder: (context, snapshotEstadoLocal) {
-                          final estadoLocal = snapshotEstadoLocal.data;
-                          // El estado que llega por red local (sin
-                          // internet) pisa al de Firestore mientras esté
-                          // disponible — ver doc de `ConexionLocalService`.
-                          final actividadEfectiva = estadoLocal == null
-                              ? actividad
-                              : actividad.copyWith(
-                                  cancionActivaId: estadoLocal.cancionActivaId,
-                                  limpiarCancionActiva: estadoLocal.cancionActivaId == null,
-                                  seccionActivaIndice: estadoLocal.seccionActivaIndice,
-                                );
-                          return _Contenido(
-                            actividad: actividadEfectiva,
-                            esLider: esLider,
-                            cancionPorId: cancionPorId,
-                            nombrePorMiembroId: nombrePorMiembroId,
-                            conexionLocal: conexionLocal,
-                          );
-                        },
-                      );
-                    },
-                  );
-                },
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
+  State<EnVivoScreen> createState() => _EnVivoScreenState();
 }
 
-class _Contenido extends StatelessWidget {
-  const _Contenido({
-    required this.actividad,
-    required this.esLider,
-    required this.cancionPorId,
-    required this.nombrePorMiembroId,
-    required this.conexionLocal,
-  });
-
-  final Actividad actividad;
-  final bool esLider;
-  final Map<String, Cancion> cancionPorId;
-  final Map<String, String> nombrePorMiembroId;
-  final ConexionLocalService conexionLocal;
-
-  Future<void> _abrir(BuildContext context, String cancionId) async {
-    if (esLider) {
-      await context.read<Repositorio<Actividad>>().actualizar(
-            actividad.id,
-            actividad.copyWith(cancionActivaId: cancionId, seccionActivaIndice: 0),
-          );
-      await conexionLocal.transmitir(
-        EstadoEnVivoLocal(actividadId: actividad.id, cancionActivaId: cancionId),
-      );
-    }
-    if (!context.mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => VistaEnVivoScreen(
-          actividadId: actividad.id,
-          cancionId: cancionId,
-          esLider: esLider,
-        ),
-      ),
-    );
+class _EnVivoScreenState extends State<EnVivoScreen> {
+  final _subs = <StreamSubscription<dynamic>>[];
+  late final _local = context.read<ConexionLocalService>();
+  SesionEnVivo? _sesion;
+  List<Ritmo> _ritmos = [];
+  bool _cargando = true;
+  String? _error;
+  @override
+  void initState() {
+    super.initState();
+    _conectar();
   }
 
-  Future<void> _detener(BuildContext context) async {
-    await context.read<Repositorio<Actividad>>().actualizar(
-          actividad.id,
-          actividad.copyWith(limpiarCancionActiva: true, seccionActivaIndice: 0),
-        );
-    await conexionLocal.transmitir(
-      EstadoEnVivoLocal(actividadId: actividad.id, cancionActivaId: null),
-    );
+  void _fallo(Object error) {
+    if (mounted) {
+      setState(() => _error = 'No se pudo cargar el servicio. Vuelve a entrar en En vivo.');
+    }
+  }
+
+  Future<void> _conectar() async {
+    try {
+      final uid = context.read<AutenticacionService>().usuarioActual?.uid;
+      final yo = uid == null ? null : await context.read<MiembroRepository>().buscarPorUid(uid);
+      if (!mounted) return;
+      if (yo == null) {
+        setState(() => _error = 'No se encontró tu perfil en este equipo.');
+        return;
+      }
+      final repo = context.read<ActividadRepository>();
+      final s = _sesion =
+          SesionEnVivo(yo: yo, publicarNube: repo.transmitir, publicarLocal: _local.transmitir);
+      _local.conectados.addListener(_red);
+      _local.disponibles.addListener(_red);
+      _red();
+      _subs.addAll([
+        _local.estados.listen(s.recibir),
+        context
+            .read<ConectividadService>()
+            .watchEnLinea()
+            .listen((v) => s.red(internet: v), onError: (Object _) => s.red(internet: false)),
+        context.read<Repositorio<Miembro>>().watchAll().listen(s.actualizarEquipo, onError: _fallo),
+        context.read<Repositorio<Ritmo>>().watchAll().listen((v) {
+          if (mounted) {
+            setState(() => _ritmos = [...v]..sort((a, b) => a.nombre.compareTo(b.nombre)));
+            s.actualizarRitmos(_ritmos);
+          }
+        }, onError: (Object _) {}),
+        context
+            .read<Repositorio<Cancion>>()
+            .watchAll()
+            .listen(s.actualizarCanciones, onError: _fallo),
+        context
+            .read<NotaRepository>()
+            .watchVisiblesPara(uid!)
+            .listen(s.actualizarNotas, onError: (Object _) => s.actualizarNotas([])),
+        repo.watchOrdenadasPorFecha().listen((lista) {
+          for (final a in lista) {
+            final e = _local.ultimoEstado(a.id);
+            if (e != null) s.recibir(e);
+          }
+          s.actualizarActividades(lista);
+          if (mounted) setState(() => _cargando = false);
+        }, onError: _fallo)
+      ]);
+    } catch (e) {
+      _fallo(e);
+    }
+  }
+
+  void _red() => _sesion?.red(pares: _local.conectados.value, disponible: _local.disponibles.value);
+  Future<void> _permisos() async {
+    final s = _sesion!;
+    if (await pedirPermisosSyncLocal().catchError((Object _) => false) && mounted) {
+      await _local.iniciar(nombreDispositivo: s.yo.nombre, esLider: s.esLider);
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final entradas = ordenPlano(actividad);
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(actividad.nombre, style: tema.textTheme.titleLarge),
-                    const SizedBox(height: 2),
-                    Text(
-                      formatearFechaActividad(actividad.fecha),
-                      style: tema.textTheme.bodyMedium
-                          ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              if (esLider && actividad.cancionActivaId != null)
-                OutlinedButton.icon(
-                  onPressed: () => _detener(context),
-                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                  label: const Text('Detener'),
-                ),
-            ],
-          ),
-        ),
-        if (actividad.setlist.isEmpty)
-          Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Esta actividad todavía no tiene setlist cargado.',
-                  textAlign: TextAlign.center,
-                  style:
-                      tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                ),
-              ),
-            ),
-          )
-        else
-          Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              itemCount: entradas.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (context, i) {
-                final entrada = entradas[i];
-                final cancion = cancionPorId[entrada.cancionId];
-                final activa = actividad.cancionActivaId == entrada.cancionId;
-                final tono = cancion == null
-                    ? null
-                    : transponerTono(cancion.tonoOriginal, entrada.tonoAsignado);
-                return Card(
-                  color: activa ? tema.colorScheme.primaryContainer : null,
-                  child: ListTile(
-                    leading: CircleAvatar(child: Text('${i + 1}')),
-                    title: Text(cancion?.titulo ?? 'Canción eliminada'),
-                    subtitle: Text([
-                      if (tono != null) 'Tono $tono',
-                      nombrePorMiembroId[entrada.cantanteId] ?? 'Sin cantante asignado',
-                    ].join(' · ')),
-                    trailing: activa
-                        ? Icon(Icons.sensors, color: tema.colorScheme.primary)
-                        : const Icon(Icons.chevron_right),
-                    onTap: cancion == null ? null : () => _abrir(context, cancion.id),
-                  ),
-                );
-              },
-            ),
-          ),
-      ],
-    );
+  void dispose() {
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    if (_sesion != null) {
+      _local.conectados.removeListener(_red);
+      _local.disponibles.removeListener(_red);
+      _sesion!.dispose();
+    }
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: const Text('En vivo')),
+      body: _error != null
+          ? Center(child: Text(_error!))
+          : _cargando
+              ? const Center(child: CircularProgressIndicator())
+              : EntradaServicio(sesion: _sesion!, ritmos: _ritmos, pedirPermisos: _permisos));
+}
+
+class EntradaServicio extends StatefulWidget {
+  const EntradaServicio(
+      {super.key, required this.sesion, required this.ritmos, required this.pedirPermisos});
+  final SesionEnVivo sesion;
+  final List<Ritmo> ritmos;
+  final VoidCallback pedirPermisos;
+  @override
+  State<EntradaServicio> createState() => _EntradaServicioState();
+}
+
+class _EntradaServicioState extends State<EntradaServicio> {
+  bool _dentro = false;
+  String? _ultima;
+  Future<void> _entrar() async {
+    final s = widget.sesion;
+    if (_dentro || !s.completo || s.pasos.isEmpty || s.incompatible) return;
+    if (!s.activa) s.iniciar();
+    if (!s.activa || s.actual == null) return;
+    _dentro = true;
+    _ultima = s.sesionId;
+    s.fijar(true);
+    final prefs = context.read<PreferenciasService>();
+    if (s.sesionId.isNotEmpty) unawaited(prefs.recordarSesion(s.usuario, s.sesionId));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => VistaEnVivoScreen(sesion: s)));
+    if (!mounted) return;
+    _dentro = false;
+    s.fijar(false);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: widget.sesion,
+      builder: (context, _) {
+        final s = widget.sesion, a = s.actividad;
+        if (a == null) return const Center(child: Text('Todavía no hay actividades cargadas.'));
+        if (s.incompatible) {
+          return const Center(
+              child: Padding(padding: EdgeInsets.all(24), child: Text(avisoVersion)));
+        }
+        final lista = s.entradas;
+        final listo = s.completo && s.pasos.isNotEmpty && (!s.activa || s.actual != null);
+        if (!_dentro &&
+            listo &&
+            s.activa &&
+            _ultima != s.sesionId &&
+            context.read<PreferenciasService>().yaEntro(s.usuario, s.sesionId)) {
+          final id = s.sesionId;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && s.activa && s.sesionId == id) _entrar();
+          });
+          return const Center(child: CircularProgressIndicator());
+        }
+        final t = Theme.of(context), c = t.colorScheme;
+        final asignadas = lista.where((e) => e.cantanteId == s.yo.id).length;
+        final rol = s.puedeAcordes
+            ? 'Músico${s.yo.instrumento == null ? '' : ' (${s.yo.instrumento})'}'
+            : 'Cantante';
+        final verde =
+            t.brightness == Brightness.dark ? const Color(0xff83e9b0) : const Color(0xff136237);
+        return ListView(padding: const EdgeInsets.all(16), children: [
+          if (s.activa)
+            Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                    color: verde.withValues(alpha: .12), borderRadius: BorderRadius.circular(16)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${s.lider} inició ${a.nombre}',
+                      style: TextStyle(color: verde, fontSize: 18, fontWeight: FontWeight.w800)),
+                  Text(
+                      s.conectados > 0
+                          ? 'Wi-Fi del lugar · ${s.conectados} conectados'
+                          : s.enLinea
+                              ? 'Por internet'
+                              : 'Esperando conexión',
+                      style: TextStyle(color: verde))
+                ]))
+          else ...[
+            Text(a.nombre, style: t.textTheme.headlineSmall),
+            Text(formatearFechaActividad(a.fecha)),
+            // onModoEnVivoIniciado usa el primer cambio de cancionActivaId (docs/API.md).
+            if (!s.esLider)
+              Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text('Todavía no empieza. Te avisamos cuando ${s.lider} inicie.'))
+          ],
+          if (s.activa || s.dirige)
+            Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: SizedBox(
+                    height: 56,
+                    child: FilledButton.icon(
+                        onPressed: listo ? _entrar : null,
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: Text(s.activa ? 'Entrar al servicio' : 'Iniciar y dirigir')))),
+          if (!listo)
+            Text(!s.completo
+                ? 'Faltan alabanzas por sincronizar.'
+                : s.pasos.isEmpty
+                    ? 'No hay secciones para mostrar.'
+                    : 'Esperando el programa actualizado.'),
+          if (s.activa)
+            Card(
+                child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text.rich(TextSpan(text: 'Entras como ', children: [
+                      TextSpan(text: rol, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      TextSpan(
+                          text: s.dirige
+                              ? '. Dirigirás al equipo.'
+                              : '. Verás ${s.puedeAcordes ? 'letra y acordes' : 'solo la letra'} y seguirás a ${s.lider}. Cantas $asignadas ${asignadas == 1 ? 'alabanza' : 'alabanzas'}.')
+                    ])))),
+          if (s.activa && s.dirige)
+            TextButton(
+                onPressed: () async {
+                  if (await confirmar(context,
+                          titulo: '¿Detener para todos?',
+                          mensaje: 'El equipo dejará de seguirte.',
+                          textoConfirmar: 'Detener') &&
+                      context.mounted) {
+                    s.detener();
+                  }
+                },
+                child: const Text('Detener para todos')),
+          if (s.sinConexion) const Text('Sin conexión con el equipo'),
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                  'Wi-Fi del lugar ${s.localDisponible ? '✓' : '—'} · Internet ${s.enLinea ? '✓' : '—'}',
+                  style: TextStyle(color: c.onSurfaceVariant))),
+          if (!s.localDisponible) ...[
+            Text(
+                '${s.enLinea ? 'Solo por internet. ' : ''}Activa Bluetooth y ubicación para usar el Wi-Fi del lugar.'),
+            OutlinedButton(onPressed: widget.pedirPermisos, child: const Text('Activar permisos'))
+          ],
+          for (final b in a.bloquesOrdenados)
+            if (lista.any((e) => e.bloqueId == b.id)) ...[
+              Padding(
+                  padding: const EdgeInsets.only(top: 22, bottom: 8),
+                  child: Row(children: [
+                    PuntoBloque(b, widget.ritmos),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(b.nombre, style: t.textTheme.titleMedium))
+                  ])),
+              for (final (i, e) in lista.indexed)
+                if (e.bloqueId == b.id) ...[
+                  ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(radius: 16, child: Text('${i + 1}')),
+                      title: Text(s.canciones[e.cancionId]?.titulo ?? 'Por sincronizar'),
+                      subtitle:
+                          Text('Canta: ${e.cantanteId == s.yo.id ? 'tú' : s.nombre(e.cantanteId)}'),
+                      trailing: Text(
+                          Acorde.parse(s.canciones[e.cancionId]?.tonoOriginal ?? '')
+                              .transponer(e.tonoAsignado)
+                              .toString(),
+                          style: t.textTheme.titleMedium)),
+                  for (final (j, p) in s.pasos.indexed)
+                    if (p.entradaIndice == i &&
+                        p.parteIndice != null &&
+                        (j == 0 || !p.mismaParte(s.pasos[j - 1])))
+                      Padding(
+                          padding: const EdgeInsets.fromLTRB(48, 0, 8, 6),
+                          child: Text('${p.parteIndice! + 1} · ${p.titulo} · ${p.tono}')),
+                  if (e.enganchadaConSiguiente && i + 1 < lista.length)
+                    const Center(child: Text('🔗 sin pausa')),
+                  const Divider(height: 1)
+                ]
+            ]
+        ]);
+      });
 }

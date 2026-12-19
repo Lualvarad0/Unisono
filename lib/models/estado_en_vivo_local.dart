@@ -29,6 +29,10 @@ enum TipoEventoEnVivo {
 /// {
 ///   "actividadId": "actividad-123",
 ///   "sesionId": "uuid-generado-por-lider",
+///   "versionContrato": 2,
+///   "pasoActivoIndice": 7,
+///   "vueltaExtra": 0,
+///   "liderId": "miembro-123",
 ///   "secuencia": 42,
 ///   "tipoEvento": "snapshot",
 ///   "cancionActivaId": "cancion-456",
@@ -37,8 +41,10 @@ enum TipoEventoEnVivo {
 /// }
 /// ```
 ///
-/// `sesionId` lo genera el líder una vez por sesión de Modo en vivo (al
-/// iniciar `ConexionLocalService` como líder — ver esa clase) y `secuencia`
+/// Sin versión se interpreta v1 por canción y sección. En v2 el índice
+/// recorre el programa completo y detener pone el paso a null. Una versión
+/// superior requiere actualizar antes de interpretar la posición.
+/// `sesionId` lo genera el líder una vez al iniciar el servicio y `secuencia`
 /// crece de a uno por cada cambio que ese líder transmite dentro de esa
 /// sesión. Ninguno de los dos solo no alcanza para ordenar dos mensajes de
 /// sesiones distintas (un UUID no tiene orden temporal propio), por eso
@@ -47,14 +53,25 @@ class EstadoEnVivoLocal extends Equatable {
   EstadoEnVivoLocal({
     required this.actividadId,
     this.sesionId = '',
+    this.versionContrato = 2,
+    this.pasoActivoIndice,
+    this.vueltaExtra = 0,
+    this.liderId,
     this.secuencia = 0,
     this.tipoEvento = TipoEventoEnVivo.snapshot,
     DateTime? emitidoEn,
     this.cancionActivaId,
     this.seccionActivaIndice = 0,
-  }) : emitidoEn = emitidoEn ?? DateTime.now();
+  }) : emitidoEn = (emitidoEn ?? DateTime.now()).toUtc();
 
   final String actividadId;
+  final int versionContrato, vueltaExtra;
+  final int? pasoActivoIndice;
+  final String? liderId;
+  bool get incompatible => versionContrato > 2;
+  bool get activa =>
+      tipoEvento != TipoEventoEnVivo.detener &&
+      (pasoActivoIndice != null || cancionActivaId != null);
   final String sesionId;
   final int secuencia;
   final TipoEventoEnVivo tipoEvento;
@@ -88,10 +105,13 @@ class EstadoEnVivoLocal extends Equatable {
       }
     }
     final emitidoEnRaw = json['emitidoEn'];
-    final emitidoEn =
-        emitidoEnRaw is String ? DateTime.tryParse(emitidoEnRaw) : null;
+    final emitidoEn = emitidoEnRaw is String ? DateTime.tryParse(emitidoEnRaw) : null;
     return EstadoEnVivoLocal(
       actividadId: actividadId,
+      versionContrato: (json['versionContrato'] as num?)?.toInt() ?? 1,
+      pasoActivoIndice: (json['pasoActivoIndice'] as num?)?.toInt(),
+      vueltaExtra: (json['vueltaExtra'] as num?)?.toInt() ?? 0,
+      liderId: json['liderId'] as String?,
       sesionId: json['sesionId'] as String? ?? '',
       secuencia: (json['secuencia'] as num?)?.toInt() ?? 0,
       tipoEvento: tipoEvento ?? TipoEventoEnVivo.snapshot,
@@ -103,6 +123,10 @@ class EstadoEnVivoLocal extends Equatable {
 
   Map<String, dynamic> toJson() => {
         'actividadId': actividadId,
+        'versionContrato': versionContrato,
+        'pasoActivoIndice': pasoActivoIndice,
+        'vueltaExtra': vueltaExtra,
+        'liderId': liderId,
         'sesionId': sesionId,
         'secuencia': secuencia,
         'tipoEvento': tipoEvento.name,
@@ -124,6 +148,11 @@ class EstadoEnVivoLocal extends Equatable {
   /// último estado aceptado) se descarta.
   bool esMasRecienteQue(EstadoEnVivoLocal? vigente) {
     if (vigente == null) return true;
+    // Los emisores antiguos no numeran los cambios. En ese caso se conserva
+    // la hora de emisión o, si no existe, el orden de recepción.
+    if (sesionId.isEmpty && vigente.sesionId.isEmpty && secuencia == 0 && vigente.secuencia == 0) {
+      return !emitidoEn.isBefore(vigente.emitidoEn);
+    }
     if (sesionId == vigente.sesionId) return secuencia > vigente.secuencia;
     return emitidoEn.isAfter(vigente.emitidoEn);
   }
@@ -131,6 +160,10 @@ class EstadoEnVivoLocal extends Equatable {
   @override
   List<Object?> get props => [
         actividadId,
+        versionContrato,
+        pasoActivoIndice,
+        vueltaExtra,
+        liderId,
         sesionId,
         secuencia,
         tipoEvento,
