@@ -116,6 +116,16 @@ void main() {
     expect(reconstruido, original);
   });
 
+  test('quita etiquetas HTML sueltas que se cuelan de una importación web', () {
+    const conHtml = '''
+{start_of_verse}
+[C]<em>Bueno es Dios</em>
+{end_of_verse}
+''';
+    final cancion = ChordProParser.parse(conHtml);
+    expect(cancion.secciones[0].lineas[0].soloLetra, 'Bueno es Dios');
+  });
+
   test('conserva líneas en blanco dentro de una sección (separan estrofas)', () {
     const conBlanco = '''
 {start_of_verse}

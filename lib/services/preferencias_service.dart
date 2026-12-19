@@ -45,6 +45,7 @@ class PreferenciasService extends ChangeNotifier {
   static const _claveTamanoLetra = 'apariencia_tamano_letra';
   static const _claveMostrarAcordes = 'apariencia_mostrar_acordes';
   static const _clavePantallaEncendida = 'apariencia_pantalla_encendida';
+  static const _claveEscalaTextoCancion = 'detalle_escala_texto_cancion';
 
   static Future<PreferenciasService> cargar() async {
     return PreferenciasService(await SharedPreferences.getInstance());
@@ -92,6 +93,17 @@ class PreferenciasService extends ChangeNotifier {
 
   Future<void> cambiarMantenerPantallaEncendida(bool valor) async {
     await _prefs.setBool(_clavePantallaEncendida, valor);
+    notifyListeners();
+  }
+
+  /// Escala de letra y acorde del control "A− A+" de la Vista de canción
+  /// (Paso 5, no confundir con [tamanoLetra] de la Vista en vivo): entre
+  /// 0.85× y 1.6×, en pasos de 0.1. 1.0 = tamaño base.
+  double get escalaTextoCancion =>
+      _prefs.getDouble(_claveEscalaTextoCancion) ?? 1.0;
+
+  Future<void> cambiarEscalaTextoCancion(double valor) async {
+    await _prefs.setDouble(_claveEscalaTextoCancion, valor);
     notifyListeners();
   }
 }

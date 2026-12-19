@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app_alabanzas/models/cancion.dart';
 import 'package:app_alabanzas/screens/contenido/cancion_utils.dart';
+import 'package:app_alabanzas/services/chordpro/chordpro_parser.dart';
 
 Cancion _cancion(String id, {DateTime? creadaEn}) {
   return Cancion(
@@ -42,6 +43,100 @@ void main() {
       final resultado = ordenarPorRecientes([a, b, c]);
 
       expect(resultado, [a, b, c]);
+    });
+  });
+
+  group('armarBloques', () {
+    test('una sección sin letra y sin acordes en ninguna línea no se renderiza', () {
+      const fuente = '''
+{start_of_verse: Verso 1}
+[G]Cuán grande es tu amor
+{end_of_verse}
+{start_of_verse: Verso 4}
+{end_of_verse}
+''';
+      final bloques = armarBloques(ChordProParser.parse(fuente));
+
+      expect(bloques, hasLength(2));
+      expect(bloques[0], isA<BloqueSeccion>());
+      expect(bloques[1], isA<BloqueSeccionVacia>());
+      final vacia = bloques[1] as BloqueSeccionVacia;
+      expect(vacia.seccion.etiqueta, 'Verso 4');
+    });
+
+    test('repetición consecutiva de la misma sección se cuenta ("×2")', () {
+      const fuente = '''
+{start_of_chorus}
+[G]Cuán grande es mi Dios
+{end_of_chorus}
+{start_of_chorus}
+[G]Cuán grande es mi Dios
+{end_of_chorus}
+''';
+      final bloques = armarBloques(ChordProParser.parse(fuente));
+
+      expect(bloques, hasLength(2));
+      expect(bloques[0], isA<BloqueSeccion>());
+      expect(bloques[1], isA<BloqueRepeticion>());
+      final repeticion = bloques[1] as BloqueRepeticion;
+      expect(repeticion.consecutivas, 2);
+    });
+
+    test('repetición no consecutiva (más adelante) no lleva conteo de consecutivas', () {
+      const fuente = '''
+{start_of_verse: Verso 1}
+[G]Cuán grande es tu amor
+{end_of_verse}
+{start_of_chorus}
+[D]Cuán grande es mi Dios
+{end_of_chorus}
+{start_of_verse: Verso 1}
+[G]Cuán grande es tu amor
+{end_of_verse}
+''';
+      final bloques = armarBloques(ChordProParser.parse(fuente));
+
+      expect(bloques, hasLength(3));
+      expect(bloques[0], isA<BloqueSeccion>());
+      expect(bloques[1], isA<BloqueSeccion>());
+      expect(bloques[2], isA<BloqueRepeticion>());
+      final repeticion = bloques[2] as BloqueRepeticion;
+      expect(repeticion.consecutivas, isNull);
+      expect(repeticion.seccion.etiqueta, 'Verso 1');
+    });
+
+    test('misma etiqueta con contenido distinto no es repetición', () {
+      const fuente = '''
+{start_of_verse: Verso 1}
+[G]Cuán grande es tu amor
+{end_of_verse}
+{start_of_verse: Verso 1}
+[D]Otra letra distinta
+{end_of_verse}
+''';
+      final bloques = armarBloques(ChordProParser.parse(fuente));
+
+      expect(bloques, hasLength(2));
+      expect(bloques[0], isA<BloqueSeccion>());
+      expect(bloques[1], isA<BloqueSeccion>());
+    });
+
+    test('sección de solo acordes (típico de una Intro) se detecta', () {
+      const fuente = '''
+{start_of_verse: Intro}
+[G] [D] [Em] [C]
+{end_of_verse}
+{start_of_verse: Verso 1}
+[G]Cuán grande es tu amor
+{end_of_verse}
+''';
+      final bloques = armarBloques(ChordProParser.parse(fuente));
+
+      expect(bloques, hasLength(2));
+      final intro = bloques[0] as BloqueSeccion;
+      expect(intro.soloAcordes, isTrue);
+      final verso = bloques[1] as BloqueSeccion;
+      expect(verso.soloAcordes, isFalse);
     });
   });
 }

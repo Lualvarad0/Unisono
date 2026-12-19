@@ -14,11 +14,22 @@ class SelectorTonalidad extends StatelessWidget {
     required this.tono,
     required this.onBajar,
     required this.onSubir,
+    this.estiloTono,
+    this.tamanoBoton = 36,
   });
 
   final String tono;
   final VoidCallback onBajar;
   final VoidCallback onSubir;
+
+  /// Estilo del texto del tono. `null` = el tamaño chico de siempre
+  /// (`titleMedium`) — la Vista de canción (Paso 5) pasa uno propio, más
+  /// grande, para que el tono se note de un vistazo.
+  final TextStyle? estiloTono;
+
+  /// Lado del botón −/+, cuadrado. 36 de siempre; la Vista de canción pasa
+  /// 44 para cumplir el mínimo táctil de accesibilidad.
+  final double tamanoBoton;
 
   @override
   Widget build(BuildContext context) {
@@ -32,19 +43,30 @@ class SelectorTonalidad extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _BotonTono(icon: Icons.remove, onPressed: onBajar, tooltip: 'Bajar medio tono'),
+          _BotonTono(
+            icon: Icons.remove,
+            onPressed: onBajar,
+            tooltip: 'Bajar medio tono',
+            tamano: tamanoBoton,
+          ),
           SizedBox(
             width: 40,
             child: Text(
               tono,
               textAlign: TextAlign.center,
-              style: tema.textTheme.titleMedium?.copyWith(
-                color: tema.colorScheme.primary,
-                fontWeight: FontWeight.w700,
-              ),
+              style: estiloTono ??
+                  tema.textTheme.titleMedium?.copyWith(
+                    color: tema.colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
             ),
           ),
-          _BotonTono(icon: Icons.add, onPressed: onSubir, tooltip: 'Subir medio tono'),
+          _BotonTono(
+            icon: Icons.add,
+            onPressed: onSubir,
+            tooltip: 'Subir medio tono',
+            tamano: tamanoBoton,
+          ),
         ],
       ),
     );
@@ -52,11 +74,17 @@ class SelectorTonalidad extends StatelessWidget {
 }
 
 class _BotonTono extends StatelessWidget {
-  const _BotonTono({required this.icon, required this.onPressed, required this.tooltip});
+  const _BotonTono({
+    required this.icon,
+    required this.onPressed,
+    required this.tooltip,
+    required this.tamano,
+  });
 
   final IconData icon;
   final VoidCallback onPressed;
   final String tooltip;
+  final double tamano;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +95,7 @@ class _BotonTono extends StatelessWidget {
       onPressed: onPressed,
       style: IconButton.styleFrom(
         backgroundColor: tema.colorScheme.surfaceContainer,
-        minimumSize: const Size(36, 36),
+        minimumSize: Size.square(tamano),
         shape: const CircleBorder(),
       ),
     );
