@@ -68,6 +68,17 @@ Widget _app(List<Actividad> actividades,
               body: HomeScreen(onRepertorio: () {}, onModoEnVivo: onModoEnVivo ?? () {}))));
 }
 
+/// Un momento futuro que cae en el mismo día civil que "ahora", sin
+/// importar a qué hora corra el test — a diferencia de sumar horas fijas,
+/// que puede cruzar la medianoche (CI corre en UTC y antes falló por
+/// esto cerca de las 22:00 UTC).
+DateTime _masTardeHoy() {
+  final ahora = DateTime.now();
+  final finDelDia = DateTime(ahora.year, ahora.month, ahora.day, 23, 59, 59);
+  final propuesta = ahora.add(const Duration(hours: 2));
+  return propuesta.isBefore(finDelDia) ? propuesta : finDelDia;
+}
+
 void main() {
   // Ahem tiene glifos cuadrados. Usamos la misma copia de Roboto en local y en CI
   // para comprobar los saltos de línea en un teléfono pequeño.
@@ -154,7 +165,7 @@ void main() {
 
     testWidgets('hoy', (t) async {
       await t.pumpWidget(_app([
-        Actividad(id: '1', nombre: 'Noche de alabanza', fecha: DateTime.now().add(const Duration(hours: 2)))
+        Actividad(id: '1', nombre: 'Noche de alabanza', fecha: _masTardeHoy())
       ]));
       await t.pumpAndSettle();
       expect(find.text('Hoy es Noche de alabanza'), findsOneWidget);
