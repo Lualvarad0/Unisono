@@ -90,7 +90,7 @@ class HomeScreen extends StatelessWidget {
 }
 
 const _seccion = TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
-const _fila = TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25);
+const _fila = TextStyle(fontSize: 15, fontWeight: FontWeight.w700, height: 1.25);
 TextStyle _secundario(BuildContext context) =>
     TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.3);
 
