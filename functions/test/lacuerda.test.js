@@ -29,17 +29,17 @@ test("reconoce la etiqueta 'coro:' como {start_of_chorus}", () => {
   assert.match(contenidoChordPro, /\[Do\]Te alabamos \[Sol\]oh Senor/);
 });
 
-test("reconoce 'Puente:' como verso con nombre propio", () => {
+test("reconoce 'Puente:' como puente", () => {
   const { contenidoChordPro } = parseLacuerdaHtml(leerFixture("cancion_basica.shtml"));
 
-  assert.match(contenidoChordPro, /\{start_of_verse: Puente\}/);
+  assert.match(contenidoChordPro, /\{start_of_bridge: Puente\}/);
   assert.match(contenidoChordPro, /\[Lam\]Gloria a tu nombre/);
 });
 
-test("una línea de acordes sin letra abajo (ej. INTRO) se guarda como comentario, no se pierde", () => {
+test("una línea de acordes sin letra abajo (ej. INTRO) conserva las marcas", () => {
   const { contenidoChordPro } = parseLacuerdaHtml(leerFixture("cancion_basica.shtml"));
 
-  assert.match(contenidoChordPro, /\{comment: INTRO\s*\(\s*Sol\s+Do\s*\)\s*2X\}/);
+  assert.match(contenidoChordPro, /\{start_of_verse: Intro\}\n\( \[Sol\] \[Do\] \) 2X/);
 });
 
 test("una página sin el bloque rtBody lanza un error legible", () => {
@@ -52,4 +52,31 @@ test("una página sin el bloque rtBody lanza un error legible", () => {
 test("un HTML vacío o no-string lanza en vez de reventar", () => {
   assert.throws(() => parseLacuerdaHtml(""), /no tiene el formato/);
   assert.throws(() => parseLacuerdaHtml(null), /no tiene el formato/);
+});
+
+test("medley: partes, etiquetas pendientes, progresiones y columnas", () => {
+  const { contenidoChordPro: texto } = parseLacuerdaHtml(leerFixture("medley.shtml"));
+  assert.deepEqual(texto.match(/\{part: .*?\}/g), [
+    "{part: Grita, Canta, Danza}", "{part: Yo tengo gozo, tengo alegría}",
+  ]);
+  assert.equal(texto.match(/start_of_verse: Verso 1/g).length, 2);
+  assert.ok(texto.includes("{start_of_verse: Intro}\n[Cm] [Ab] [Bb] [Gm] [Cm] ([Cm] [Bb]) | x2"));
+  assert.ok(texto.includes("{start_of_verse: Interludio}\n[G] [D] 2X"));
+  assert.ok(texto.includes("[Cm]Yo estoy conte[Ab]nto, porque en mí tengo la vida"));
+  assert.ok(texto.includes("{start_of_chorus: Coro}"));
+  assert.ok(texto.includes("{start_of_verse: Outro}"));
+  assert.ok(!texto.includes("{comment:"));
+});
+
+test("normaliza etiquetas y conserva números", () => {
+  for (const [entrada, salida] of Object.entries({
+    "Estrofa 3": "verse: Verso 3", "Coro 2": "chorus: Coro 2",
+    "Coro final": "chorus: Coro final", "Tag": "tag: Tag",
+    "Instrumental": "verse: Instrumental", "Solo": "verse: Solo",
+    "Pre coro": "prechorus: Pre-coro", "Pre-coro": "prechorus: Pre-coro",
+    "Precoro": "prechorus: Pre-coro",
+  })) {
+    const html = "<div id=t_body><pre>" + entrada + ":\n\nTexto</pre></div>";
+    assert.ok(parseLacuerdaHtml(html).contenidoChordPro.includes("{start_of_" + salida + "}"));
+  }
 });

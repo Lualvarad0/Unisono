@@ -67,8 +67,7 @@ class _DetalleAlabanzaScreenState extends State<DetalleAlabanzaScreen> {
 
   void _alternarSoloLetra() => setState(() => _soloLetra = !_soloLetra);
 
-  GlobalKey _claveParaIndice(int indice) =>
-      _claves.putIfAbsent(indice, () => GlobalKey());
+  GlobalKey _claveParaIndice(int indice) => _claves.putIfAbsent(indice, () => GlobalKey());
 
   void _irASeccion(int indice) {
     setState(() => _indiceActivo = indice);
@@ -177,8 +176,10 @@ class _DetalleAlabanzaScreenState extends State<DetalleAlabanzaScreen> {
       body: Listener(
         onPointerDown: (_) => _detenerAutoScrollPorToque(),
         child: StreamBuilder<Cancion?>(
-          stream: context.read<Repositorio<Cancion>>().watchAll().map((lista) =>
-              lista.where((c) => c.id == widget.cancionId).firstOrNull),
+          stream: context
+              .read<Repositorio<Cancion>>()
+              .watchAll()
+              .map((lista) => lista.where((c) => c.id == widget.cancionId).firstOrNull),
           builder: (context, snapshot) {
             final cancion = snapshot.data;
             if (cancion == null) {
@@ -267,9 +268,8 @@ class _AccionFavorita extends StatelessWidget {
             color: esFavorita ? AppTheme.colorAcorde(Theme.of(context).brightness) : null,
           ),
           tooltip: esFavorita ? 'Quitar de favoritas' : 'Marcar favorita',
-          onPressed: () => esFavorita
-              ? repositorio.desmarcar(cancionId)
-              : repositorio.marcar(cancionId),
+          onPressed: () =>
+              esFavorita ? repositorio.desmarcar(cancionId) : repositorio.marcar(cancionId),
         );
       },
     );
@@ -312,9 +312,8 @@ class _BloqueTono extends StatelessWidget {
         color: esOscuro ? tema.colorScheme.surfaceContainerLow : tema.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: esOscuro
-              ? tema.colorScheme.surfaceContainerHighest
-              : tema.colorScheme.outlineVariant,
+          color:
+              esOscuro ? tema.colorScheme.surfaceContainerHighest : tema.colorScheme.outlineVariant,
         ),
       ),
       child: Row(
@@ -331,8 +330,7 @@ class _BloqueTono extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 'Original $tonoOriginal · ${_textoTransporte(semitonos)}',
-                style: tema.textTheme.bodySmall
-                    ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -357,7 +355,8 @@ class _BloqueTono extends StatelessWidget {
 /// `GlobalKey` de la sección a la que apunta) y el texto a mostrar, ya con
 /// el "×N" de las repeticiones incluido si corresponde.
 class _ChipInfo {
-  const _ChipInfo({required this.indice, required this.texto});
+  const _ChipInfo({required this.indice, required this.texto, this.esParte = false});
+  final bool esParte;
 
   final int indice;
   final String texto;
@@ -369,6 +368,7 @@ class _ChipInfo {
 /// ya plegado adentro ("Verso ×2") en vez de un chip por cada copia.
 ({List<Widget> widgets, List<_ChipInfo> chips}) _armarContenidoBloques({
   required List<BloqueVista> bloques,
+  required String tonoActual,
   required bool soloLetra,
   required double escala,
   required String cancionId,
@@ -388,34 +388,52 @@ class _ChipInfo {
     }
   }
 
-  final totalPorSeccion = <SeccionChordPro, int>{};
+  // Si vuelve la misma canción tras otra parte, se inicia un conteo nuevo.
+  final primera = <SeccionChordPro, BloqueSeccion>{};
+  final totales = <BloqueSeccion, int>{};
   for (final bloque in bloques) {
     switch (bloque) {
       case BloqueSeccion(:final seccion):
-        totalPorSeccion[seccion] = (totalPorSeccion[seccion] ?? 0) + 1;
+        primera[seccion] = bloque;
+        totales[bloque] = 1;
         break;
       case BloqueRepeticion(:final seccion, :final consecutivas):
-        totalPorSeccion[seccion] =
-            consecutivas ?? ((totalPorSeccion[seccion] ?? 1) + 1);
+        final destino = primera[seccion]!;
+        totales[destino] = totales[destino]! + (consecutivas == null ? 1 : consecutivas - 1);
         break;
       case BloqueSeccionVacia():
         break;
     }
   }
 
-  List<Nota> notasDe(String etiqueta) =>
-      notas.where((n) => n.seccionEtiqueta == etiqueta).toList();
+  List<Nota> notasDe(String etiqueta) => notas.where((n) => n.seccionEtiqueta == etiqueta).toList();
 
   var contador = 0;
   final chips = <_ChipInfo>[];
   final widgets = <Widget>[];
+  String? parte;
+  var numero = 0;
+  void iniciarParte(SeccionChordPro s) {
+    final titulo = s.parte;
+    if (titulo == parte) return;
+    parte = titulo;
+    if (titulo == null) return;
+    final indice = contador++;
+    chips.add(_ChipInfo(indice: indice, texto: titulo, esParte: true));
+    widgets.add(_TituloParte(
+        key: claveParaIndice(indice),
+        numero: ++numero,
+        titulo: titulo,
+        tono: s.tonoBase == tonoActual ? null : s.tonoBase));
+  }
 
   for (final bloque in bloques) {
     switch (bloque) {
       case BloqueSeccion(:final seccion, :final soloAcordes):
         if (ocultasPorSoloLetra.contains(seccion)) break;
+        iniciarParte(seccion);
         final indice = contador++;
-        final total = totalPorSeccion[seccion] ?? 1;
+        final total = totales[bloque] ?? 1;
         chips.add(_ChipInfo(
           indice: indice,
           texto: total > 1 ? '${seccion.etiqueta} ×$total' : seccion.etiqueta,
@@ -435,6 +453,7 @@ class _ChipInfo {
         break;
       case BloqueSeccionVacia(:final seccion):
         if (!etiquetasConNota.contains(seccion.etiqueta)) break;
+        iniciarParte(seccion);
         final indice = contador++;
         chips.add(_ChipInfo(indice: indice, texto: seccion.etiqueta));
         widgets.add(KeyedSubtree(
@@ -499,14 +518,13 @@ class _Contenido extends StatelessWidget {
         ? cancion.tonoOriginal
         : _escalaCromatica[(origenIndice + semitonos) % 12];
 
-    final cancionChordPro =
-        ChordProParser.parse(cancion.contenidoChordPro).transponer(semitonos);
+    final cancionChordPro = ChordProParser.parse(cancion.contenidoChordPro).transponer(semitonos);
     final bloques = armarBloques(cancionChordPro);
-    final etiquetasConNota =
-        notas.map((n) => n.seccionEtiqueta).whereType<String>().toSet();
+    final etiquetasConNota = notas.map((n) => n.seccionEtiqueta).whereType<String>().toSet();
 
     final resultado = _armarContenidoBloques(
       bloques: bloques,
+      tonoActual: tonoActual,
       soloLetra: soloLetra,
       escala: escala,
       cancionId: cancion.id,
@@ -517,6 +535,8 @@ class _Contenido extends StatelessWidget {
     );
 
     final subtitulo = [
+      if (cancionChordPro.esMedley)
+        'Medley · ${cancionChordPro.partes.length} ${cancionChordPro.partes.length == 1 ? "canción" : "canciones"}',
       if (nombreArtista != null && nombreArtista!.isNotEmpty) nombreArtista!,
       if (nombreRitmo != null && nombreRitmo!.isNotEmpty) nombreRitmo!,
       if (cancion.bpm != null) '${cancion.bpm} BPM',
@@ -608,7 +628,12 @@ class _Contenido extends StatelessWidget {
         ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-          sliver: SliverList.list(children: resultado.widgets),
+          // Los destinos de un medley deben estar montados incluso fuera de pantalla.
+          sliver: cancionChordPro.esMedley
+              ? SliverToBoxAdapter(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch, children: resultado.widgets))
+              : SliverList.list(children: resultado.widgets),
         ),
       ],
     );
@@ -652,6 +677,26 @@ class _MapaPartesDelegate extends SliverPersistentHeaderDelegate {
           separatorBuilder: (_, __) => const SizedBox(width: 8),
           itemBuilder: (context, i) {
             final chip = chips[i];
+            if (chip.esParte) {
+              final c = Theme.of(context).colorScheme;
+              return Tooltip(
+                  message: chip.texto,
+                  child: InkWell(
+                      onTap: () => onTap(chip.indice),
+                      child: Container(
+                          constraints: const BoxConstraints(maxWidth: 110),
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.only(left: 8),
+                          decoration:
+                              BoxDecoration(border: Border(left: BorderSide(color: c.outline))),
+                          child: Text(chip.texto,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.onSurfaceVariant)))));
+            }
             return _ChipSeccion(
               texto: chip.texto,
               activo: chip.indice == indiceActivo,
@@ -673,9 +718,44 @@ class _MapaPartesDelegate extends SliverPersistentHeaderDelegate {
 
   static bool _mismosChips(List<_ChipInfo> a, List<_ChipInfo> b) {
     for (var i = 0; i < a.length; i++) {
-      if (a[i].texto != b[i].texto) return false;
+      if (a[i].texto != b[i].texto || a[i].esParte != b[i].esParte) return false;
     }
     return true;
+  }
+}
+
+class _TituloParte extends StatelessWidget {
+  const _TituloParte({super.key, required this.titulo, required this.numero, required this.tono});
+  final String titulo;
+  final int numero;
+  final String? tono;
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final azul = AppTheme.colorAcorde(tema.brightness);
+    return Padding(
+        padding: EdgeInsets.only(top: numero == 1 ? 8 : 24, bottom: 8),
+        child: Column(children: [
+          Row(children: [
+            CircleAvatar(
+                radius: 14,
+                backgroundColor: AppTheme.colorFichaAcorde(tema.brightness),
+                child: Text('$numero',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: azul, fontSize: 14))),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Semantics(
+                    header: true,
+                    child: Text(titulo,
+                        style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: tema.colorScheme.onSurface)))),
+            if (tono != null)
+              Text('Tono $tono', style: TextStyle(color: azul, fontWeight: FontWeight.w700))
+          ]),
+          Divider(thickness: 1, color: tema.colorScheme.outlineVariant)
+        ]));
   }
 }
 
@@ -818,31 +898,32 @@ class _FichasAcorde extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final acordes = [
-      for (final linea in seccion.lineas)
-        for (final segmento in linea.segmentos)
-          if (segmento.acorde != null) segmento.acorde.toString(),
-    ];
+    final acordes = seccion.lineas.expand((l) => l.elementos);
     return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 8,
       runSpacing: 8,
       children: [
-        for (final acorde in acordes)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppTheme.colorFichaAcorde(tema.brightness),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              acorde,
-              style: TextStyle(
-                fontSize: 16 * escala,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.colorAcorde(tema.brightness),
+        for (final elemento in acordes)
+          if (!elemento.acorde)
+            Text(elemento.texto,
+                style: TextStyle(color: tema.colorScheme.onSurfaceVariant, fontSize: 16 * escala))
+          else
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppTheme.colorFichaAcorde(tema.brightness),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                elemento.texto,
+                style: TextStyle(
+                  fontSize: 16 * escala,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.colorAcorde(tema.brightness),
+                ),
               ),
             ),
-          ),
       ],
     );
   }
@@ -915,8 +996,7 @@ class _FilaRepeticion extends StatelessWidget {
               const SizedBox(width: 6),
               Text(
                 texto,
-                style: tema.textTheme.bodySmall
-                    ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -953,8 +1033,7 @@ class _BordePunteadoPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _BordePunteadoPainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(covariant _BordePunteadoPainter oldDelegate) => oldDelegate.color != color;
 }
 
 /// Barra inferior fija con los tres controles de lectura — ver
@@ -1045,7 +1124,11 @@ class _BotonBarraInferior extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: relleno ? tema.colorScheme.primary : tema.brightness == Brightness.dark ? tema.colorScheme.surfaceContainerHighest : tema.colorScheme.surfaceContainer,
+        color: relleno
+            ? tema.colorScheme.primary
+            : tema.brightness == Brightness.dark
+                ? tema.colorScheme.surfaceContainerHighest
+                : tema.colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
