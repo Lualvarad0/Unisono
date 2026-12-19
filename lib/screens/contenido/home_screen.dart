@@ -17,10 +17,12 @@ import 'package:app_alabanzas/screens/contenido/cancion_utils.dart';
 import 'package:app_alabanzas/screens/contenido/detalle_alabanza_screen.dart';
 import 'package:app_alabanzas/models/artista.dart';
 import 'package:app_alabanzas/screens/ejercicios/ejercicios_screen.dart';
+import 'package:app_alabanzas/screens/equipo/equipo_screen.dart';
 import 'package:app_alabanzas/screens/notas/mis_notas_screen.dart';
 import 'package:app_alabanzas/services/conectividad_service.dart';
 import 'package:app_alabanzas/widgets/calendario_mensual.dart';
 import 'package:app_alabanzas/models/ritmo.dart';
+import 'package:app_alabanzas/core/genero_colores.dart';
 import 'package:app_alabanzas/widgets/tira_semana.dart';
 import 'package:app_alabanzas/widgets/estilo/franja_ondas.dart';
 import 'package:app_alabanzas/widgets/estilo/punto_en_vivo.dart';
@@ -343,17 +345,35 @@ class _CalendarioDashboard extends StatelessWidget {
     );
   }
 
+  static const _puntoServicio = Color(0xFFE3922B);
+
+  /// Próximo servicio de esta semana civil (lunes a domingo) que no sea
+  /// el que ya muestra la tarjeta principal — para la línea secundaria
+  /// debajo de la tira. `null` si no hay otro.
+  Actividad? _siguienteDeLaSemana(List<Actividad> actividades, DateTime ahora) {
+    final lunes = DateTime(ahora.year, ahora.month, ahora.day + 1 - ahora.weekday);
+    final domingo = DateTime(ahora.year, ahora.month, ahora.day + 8 - ahora.weekday);
+    final proximas = actividades.where((a) => a.fecha.isAfter(ahora)).toList()
+      ..sort((a, b) => a.fecha.compareTo(b.fecha));
+    for (final a in proximas.skip(1)) {
+      if (!a.fecha.isBefore(lunes) && a.fecha.isBefore(domingo)) return a;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final actividades = context.watch<List<Actividad>?>() ?? const <Actividad>[];
     final lider = context.watch<Miembro?>()?.roles.contains(RolMiembro.lider) ?? false;
     final dias = {for (final a in actividades) DateUtils.dateOnly(a.fecha)};
+    final siguiente = _siguienteDeLaSemana(actividades, DateTime.now());
     void tocar(DateTime dia) => _alTocarDia(context, dia, actividades, lider);
-    return Column(children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        const Expanded(child: Text('Esta semana', style: _seccion)),
+        const Expanded(
+            child: Text('Esta semana', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
         TextButton(
-            style: TextButton.styleFrom(foregroundColor: ColoresAviso.of(context).infoTexto),
+            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.primary),
             onPressed: () async {
               final dia = await showModalBottomSheet<DateTime>(
                   context: context,
@@ -368,7 +388,30 @@ class _CalendarioDashboard extends StatelessWidget {
             },
             child: const Text('Ver mes'))
       ]),
-      TiraSemana(diasConActividad: dias, onDiaSeleccionado: tocar)
+      const SizedBox(height: 8),
+      Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant)),
+          child: TiraSemana(
+              diasConActividad: dias, onDiaSeleccionado: tocar, colorPuntoServicio: _puntoServicio)),
+      if (siguiente != null) ...[
+        const SizedBox(height: 8),
+        Row(children: [
+          Container(
+              width: 6,
+              height: 6,
+              decoration: const BoxDecoration(shape: BoxShape.circle, color: _puntoServicio)),
+          const SizedBox(width: 6),
+          Expanded(
+              child: Text(
+                  'Días con servicio · ${_diaCapitalizado(siguiente.fecha)}: ${siguiente.nombre}',
+                  style: _secundario(context),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis))
+        ])
+      ]
     ]);
   }
 }
@@ -559,31 +602,83 @@ class _Accesos extends StatelessWidget {
   const _Accesos();
   @override
   Widget build(BuildContext context) {
-    Widget acceso(IconData icono, String texto, Widget pantalla) => Expanded(
-        child: _Tarjeta(
-            radio: 12,
-            InkWell(
-                onTap: () => _abrir(context, pantalla),
-                child: Container(
-                    constraints: const BoxConstraints(minHeight: 88),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Icon(icono, color: ColoresAviso.of(context).infoTexto),
-                          Text(texto,
-                              style: const TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.w600, height: 1.2))
+    final oscuro = Theme.of(context).brightness == Brightness.dark;
+    Widget acceso(
+            {required IconData icono,
+            required Color fondoClaro,
+            required Color iconoClaro,
+            required Color iconoOscuro,
+            required String nombre,
+            required String segundaLinea,
+            required Widget pantalla}) =>
+        Expanded(
+            child: _Tarjeta(
+                radio: 14,
+                InkWell(
+                    onTap: () => _abrir(context, pantalla),
+                    child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Container(
+                              width: 44,
+                              height: 44,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                  color: oscuro ? Colors.white.withValues(alpha: .07) : fondoClaro,
+                                  borderRadius: BorderRadius.circular(14)),
+                              child: Icon(icono, color: oscuro ? iconoOscuro : iconoClaro)),
+                          const SizedBox(height: 8),
+                          Text(nombre,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          Text(segundaLinea,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant))
                         ])))));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Accesos', style: _seccion),
       const SizedBox(height: 10),
       IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
-        acceso(Icons.add, 'Agregar alabanza', const AgregarAlabanzaScreen()),
-        acceso(Icons.sticky_note_2_outlined, 'Mis notas', const MisNotasScreen()),
-        acceso(Icons.fitness_center_outlined, 'Ejercicios', const EjerciciosScreen())
+        acceso(
+            icono: Icons.add,
+            fondoClaro: const Color(0xFFEAF0FD),
+            iconoClaro: const Color(0xFF1F5BD6),
+            iconoOscuro: const Color(0xFF7FA8FF),
+            nombre: 'Agregar alabanza',
+            segundaLinea: 'alabanza',
+            pantalla: const AgregarAlabanzaScreen()),
+        acceso(
+            icono: Icons.sticky_note_2_outlined,
+            fondoClaro: const Color(0xFFFFF1E3),
+            iconoClaro: const Color(0xFFA35407),
+            iconoOscuro: const Color(0xFFF2B65A),
+            nombre: 'Mis notas',
+            segundaLinea: 'notas',
+            pantalla: const MisNotasScreen()),
+        acceso(
+            icono: Icons.fitness_center_outlined,
+            fondoClaro: const Color(0xFFE6F6EE),
+            iconoClaro: const Color(0xFF1E7A4E),
+            iconoOscuro: const Color(0xFF6FD3A0),
+            nombre: 'Ejercicios',
+            segundaLinea: 'practicar',
+            pantalla: const EjerciciosScreen()),
+        acceso(
+            icono: Icons.groups_outlined,
+            fondoClaro: const Color(0xFFF1EAFD),
+            iconoClaro: const Color(0xFF6B3FC9),
+            iconoOscuro: const Color(0xFFB9A0F5),
+            nombre: 'Mi equipo',
+            segundaLinea: 'integrantes',
+            pantalla: const EquipoScreen())
       ]))
     ]);
   }
@@ -595,18 +690,15 @@ class _Recientes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canciones = context.watch<List<Cancion>?>();
-    final ritmos = {
-      for (final r in context.watch<List<Ritmo>?>() ?? const <Ritmo>[]) r.id: r.nombre
-    };
-    final artistas = {
-      for (final a in context.watch<List<Artista>?>() ?? const <Artista>[]) a.id: a.nombre
-    };
-    final azul = ColoresAviso.of(context);
+    final generosOrdenados = [...context.watch<List<Ritmo>?>() ?? const <Ritmo>[]]
+      ..sort((a, b) => a.nombre.compareTo(b.nombre));
+    final ritmos = {for (final r in generosOrdenados) r.id: r.nombre};
+    final c = Theme.of(context).colorScheme;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         const Expanded(child: Text('Recientes', style: _seccion)),
         TextButton(
-            style: TextButton.styleFrom(foregroundColor: ColoresAviso.of(context).infoTexto),
+            style: TextButton.styleFrom(foregroundColor: c.primary),
             onPressed: onRepertorio,
             child: const Text('Repertorio'))
       ]),
@@ -615,30 +707,49 @@ class _Recientes extends StatelessWidget {
       else if (canciones.isEmpty)
         Text('Todavía no cargaste ninguna alabanza.', style: _secundario(context))
       else
-        _Tarjeta(Column(
-            children: ordenarPorRecientes(canciones).take(3).map((c) {
-          final detalle = [ritmos[c.ritmoId], artistas[c.artistaId]]
-              .whereType<String>()
-              .where((t) => t.trim().isNotEmpty)
-              .join(' · ');
-          return ListTile(
-              minTileHeight: 60,
-              leading: Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration:
-                      BoxDecoration(color: azul.infoSuave, borderRadius: BorderRadius.circular(10)),
-                  child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(c.tonoOriginal,
-                          style: TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.w800, color: azul.infoTexto)))),
-              title: Text(c.titulo, style: _fila),
-              subtitle: detalle.isEmpty ? null : Text(detalle, style: _secundario(context)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _abrir(context, DetalleAlabanzaScreen(cancionId: c.id)));
-        }).toList()))
+        _Tarjeta(
+            radio: 20,
+            Column(
+                children: ordenarPorRecientes(canciones).take(3).indexed.map((par) {
+              final (indice, cancion) = par;
+              final genero = ritmos[cancion.ritmoId];
+              final creadaEn = cancion.creadaEn;
+              final colorGenero = cancion.ritmoId == null
+                  ? c.primary
+                  : colorDeGenero(generosOrdenados, cancion.ritmoId!);
+              final detalle = [
+                if (genero != null && genero.isNotEmpty) genero,
+                if (creadaEn != null) formatearTiempoRelativo(creadaEn)
+              ].join(' · ');
+              return Container(
+                  decoration: indice == 0
+                      ? null
+                      : BoxDecoration(border: Border(top: BorderSide(color: c.outlineVariant))),
+                  child: ListTile(
+                      minTileHeight: 60,
+                      leading: Container(
+                          width: 40,
+                          height: 40,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color.lerp(colorGenero, Colors.white, .2)!,
+                                    colorGenero
+                                  ]),
+                              borderRadius: BorderRadius.circular(12)),
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(cancion.tonoOriginal,
+                                  style: const TextStyle(
+                                      fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white)))),
+                      title: Text(cancion.titulo, style: _fila),
+                      subtitle: detalle.isEmpty ? null : Text(detalle, style: _secundario(context)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _abrir(context, DetalleAlabanzaScreen(cancionId: cancion.id))));
+            }).toList()))
     ]);
   }
 }
