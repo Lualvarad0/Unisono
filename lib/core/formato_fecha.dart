@@ -16,3 +16,10 @@ const meses = [
 String formatearFechaLarga(DateTime fecha) {
   return '${fecha.day} de ${meses[fecha.month - 1]} de ${fecha.year}';
 }
+
+/// "7:00 p. m." — hora en formato 12 h, para el encabezado de En vivo.
+String formatearHora(DateTime fecha) {
+  final hora12 = fecha.hour % 12 == 0 ? 12 : fecha.hour % 12;
+  final minuto = fecha.minute.toString().padLeft(2, '0');
+  return '$hora12:$minuto ${fecha.hour < 12 ? 'a. m.' : 'p. m.'}';
+}
