@@ -274,5 +274,7 @@ class ColoresAviso {
   Color get exitoSuave => Color(oscuro ? 0xff16281b : 0xffe8f5e9);
   Color get infoSuave => Color(oscuro ? 0xff1e2a44 : 0xffeaf0fd);
   Color get infoTexto => Color(oscuro ? 0xff7fa8ff : 0xff1f5bd6);
+  Color get ambarSuave => Color(oscuro ? 0xff33270f : 0xfffff4e0);
+  Color get ambarTexto => Color(oscuro ? 0xfff2b65a : 0xff5a3a00);
   Color get toastFondo => Color(oscuro ? 0xff2e2e33 : 0xff1c1c1f);
 }

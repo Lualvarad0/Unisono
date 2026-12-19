@@ -24,6 +24,8 @@ import 'package:app_alabanzas/models/ritmo.dart';
 import 'package:app_alabanzas/widgets/tira_semana.dart';
 import 'package:app_alabanzas/widgets/estilo/franja_ondas.dart';
 import 'package:app_alabanzas/widgets/estilo/punto_en_vivo.dart';
+import 'package:app_alabanzas/widgets/estilo/tarjeta_flotante.dart';
+import 'package:app_alabanzas/widgets/estilo/ecualizador_animado.dart';
 import 'package:app_alabanzas/core/formato_fecha.dart';
 
 /// Resumen del equipo, la próxima actividad y el repertorio reciente.
@@ -61,11 +63,16 @@ class HomeScreen extends StatelessWidget {
           _datos<Artista>(),
         ],
         child: ListView(padding: EdgeInsets.zero, children: [
-          FranjaOndas(child: _Franja(_saludo())),
+          Stack(clipBehavior: Clip.none, children: [
+            Positioned(
+                top: 0, left: 0, right: 0, child: FranjaOndas(child: _Franja(_saludo()))),
+            Padding(
+                padding: const EdgeInsets.only(top: 210, left: 16, right: 16),
+                child: TarjetaFlotante(child: _TarjetaProximoServicio(onModoEnVivo)))
+          ]),
           Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 20, children: [
-                _TarjetaProximoServicio(onModoEnVivo),
                 const _CalendarioDashboard(),
                 const _Accesos(),
                 _Recientes(onRepertorio)
@@ -81,8 +88,6 @@ class HomeScreen extends StatelessWidget {
 }
 
 const _seccion = TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
-const _titulo =
-    TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.3, height: 1.18);
 const _fila = TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25);
 TextStyle _secundario(BuildContext context) =>
     TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.3);
@@ -376,79 +381,104 @@ class _TarjetaProximoServicio extends StatelessWidget {
     final ahora = DateTime.now();
     final actividades = context.watch<List<Actividad>?>();
     if (actividades == null) return const LinearProgressIndicator();
-    final proximas = actividades.where((a) => a.fecha.isAfter(ahora)).toList()
-      ..sort((a, b) => a.fecha.compareTo(b.fecha));
-    final proxima = proximas.firstOrNull;
+    final proxima = _proximaActividad(actividades, ahora);
     final lider = context.watch<Miembro?>()?.roles.contains(RolMiembro.lider) ?? false;
+    final c = Theme.of(context).colorScheme;
+    const forma = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14)));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(
+            child: Text('PRÓXIMO SERVICIO',
+                style: TextStyle(
+                    fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .8, color: c.primary))),
+        if (proxima != null) _PastillaEstado(proxima: proxima, ahora: ahora)
+      ]),
+      const SizedBox(height: 10),
+      if (proxima == null) ...[
+        Row(children: [
+          EcualizadorAnimado(animar: false, color: c.onSurfaceVariant),
+          const SizedBox(width: 12),
+          const Expanded(child: Text('No hay servicios programados', style: _seccion))
+        ]),
+        if (lider) ...[
+          const SizedBox(height: 12),
+          FilledButton(
+              onPressed: () => _abrir(context, const AgregarActividadScreen()),
+              child: const Text('Programar servicio'))
+        ]
+      ] else ...[
+        Text(proxima.nombre,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis),
+        const SizedBox(height: 4),
+        Text(
+            '${formatearFechaActividad(proxima.fecha)} · ${formatearHora(proxima.fecha)} · ${cantidadAlabanzas(proxima.setlist.length)}',
+            style: _secundario(context)),
+        const SizedBox(height: 14),
+        _VistaSetlist(proxima),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(
+              flex: 5,
+              child: SizedBox(
+                  height: 50,
+                  child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(shape: forma),
+                      onPressed: () =>
+                          _abrir(context, DetalleActividadScreen(actividadId: proxima.id)),
+                      child: const Text('Ver setlist', textAlign: TextAlign.center)))),
+          const SizedBox(width: 10),
+          Expanded(
+              flex: 6,
+              child: Container(
+                  height: 50,
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), boxShadow: [
+                    BoxShadow(
+                        color: const Color(0xFF2F6FED).withValues(alpha: .32),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6))
+                  ]),
+                  child: FilledButton(
+                      style: FilledButton.styleFrom(shape: forma),
+                      onPressed: onModoEnVivo,
+                      child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(Icons.play_arrow_rounded, size: 18),
+                        SizedBox(width: 6),
+                        Flexible(child: Text('Iniciar en vivo', textAlign: TextAlign.center))
+                      ]))))
+        ])
+      ]
+    ]);
+  }
+}
+
+/// Cuenta regresiva ámbar ("en 18 h", "en 3 días", "ahora") o, si ya hay
+/// una sesión En vivo activa para la actividad, "En vivo ahora".
+class _PastillaEstado extends StatelessWidget {
+  const _PastillaEstado({required this.proxima, required this.ahora});
+  final Actividad proxima;
+  final DateTime ahora;
+  @override
+  Widget build(BuildContext context) {
     final azul = ColoresAviso.of(context);
-    final etiqueta = proxima == null ? null : etiquetaRelativa(proxima.fecha, ahora);
-    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
-    const alto = Size(0, 44);
-    const margen = EdgeInsets.symmetric(horizontal: 4);
-    return _Tarjeta(
-        radio: 16,
-        Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                Expanded(
-                    child: Text('PRÓXIMO SERVICIO',
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1,
-                            color: azul.infoTexto))),
-                if (etiqueta != null && etiqueta.isNotEmpty)
-                  Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      decoration: BoxDecoration(
-                          color: azul.infoSuave, borderRadius: BorderRadius.circular(14)),
-                      child: Text(etiqueta,
-                          style: TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.w600, color: azul.infoTexto)))
-              ]),
-              const SizedBox(height: 6),
-              if (proxima == null) ...[
-                const Text('No hay servicios programados', style: _seccion),
-                if (lider) ...[
-                  const SizedBox(height: 12),
-                  FilledButton(
-                      onPressed: () => _abrir(context, const AgregarActividadScreen()),
-                      child: const Text('Programar servicio'))
-                ]
-              ] else ...[
-                Text(formatearFechaActividad(proxima.fecha), style: _titulo),
-                const SizedBox(height: 4),
-                Text(
-                    '${TimeOfDay.fromDateTime(proxima.fecha).format(context)} · ${cantidadAlabanzas(proxima.setlist.length)}',
-                    style: _secundario(context)),
-                const SizedBox(height: 12),
-                _VistaSetlist(proxima),
-                const SizedBox(height: 12),
-                Row(children: [
-                  Expanded(
-                      child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                              shape: forma,
-                              minimumSize: alto,
-                              padding: margen,
-                              foregroundColor: azul.infoTexto),
-                          onPressed: () =>
-                              _abrir(context, DetalleActividadScreen(actividadId: proxima.id)),
-                          child: const Text('Ver setlist', textAlign: TextAlign.center))),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: FilledButton(
-                          style: FilledButton.styleFrom(
-                              shape: forma, minimumSize: alto, padding: margen),
-                          onPressed: onModoEnVivo,
-                          child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            Icon(Icons.play_arrow_rounded, size: 18),
-                            Flexible(child: Text('Iniciar en vivo', textAlign: TextAlign.center))
-                          ])))
-                ])
-              ]
-            ])));
+    final activa = proxima.enVivo;
+    return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+            color: activa ? azul.exitoSuave : azul.ambarSuave, borderRadius: BorderRadius.circular(14)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (activa)
+            const PuntoEnVivo(tamano: 7)
+          else
+            Icon(Icons.schedule, size: 14, color: azul.ambarTexto),
+          const SizedBox(width: 6),
+          Text(activa ? 'En vivo ahora' : cuentaRegresiva(proxima.fecha, ahora),
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: activa ? azul.exito : azul.ambarTexto))
+        ]));
   }
 }
 
@@ -463,41 +493,65 @@ class _VistaSetlist extends StatelessWidget {
     final miembros = {
       for (final m in context.watch<List<Miembro>?>() ?? const <Miembro>[]) m.id: m.nombre
     };
+    final ritmos = {
+      for (final r in context.watch<List<Ritmo>?>() ?? const <Ritmo>[]) r.id: r.nombre
+    };
+    final yo = context.watch<Miembro?>()?.id;
     final entradas = ordenPlano(actividad);
+    final c = Theme.of(context).colorScheme;
     final secundario = _secundario(context).copyWith(fontSize: 12);
-    return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(12)),
-        child: Column(spacing: 8, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (entradas.isEmpty)
-            Text('Todavía no hay alabanzas en este setlist', style: _secundario(context)),
-          ...entradas.take(3).indexed.map((par) {
-            final (indice, e) = par;
-            final cancion = canciones[e.cancionId];
-            final nombre = miembros[e.cantanteId];
-            return Row(children: [
-              SizedBox(width: 22, child: Text('${indice + 1}', style: secundario)),
+    final numero = TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: c.onSurfaceVariant);
+    final bloques = actividad.bloquesOrdenados
+        .where((b) => actividad.setlist.any((e) => e.bloqueId == b.id))
+        .map((b) => b.nombre)
+        .join(', ');
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (entradas.isEmpty)
+        Text('Todavía no hay alabanzas en este setlist', style: _secundario(context)),
+      ...entradas.take(3).indexed.map((par) {
+        final (indice, e) = par;
+        final cancion = canciones[e.cancionId];
+        final esTuTurno = e.cantanteId == yo;
+        final nombreCantante = esTuTurno ? 'Tú' : miembros[e.cantanteId];
+        final genero = cancion == null ? null : ritmos[cancion.ritmoId];
+        final detalle = [
+          if (genero != null && genero.isNotEmpty) genero,
+          if (nombreCantante != null && nombreCantante.isNotEmpty) 'canta $nombreCantante'
+        ].join(' · ');
+        return Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: indice == 0
+                ? null
+                : BoxDecoration(border: Border(top: BorderSide(color: c.outlineVariant, width: .5))),
+            child: Row(children: [
+              SizedBox(width: 20, child: Text('${indice + 1}', style: numero)),
               Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(cancion?.titulo ?? 'Alabanza no disponible',
-                    style: _fila, maxLines: 1, overflow: TextOverflow.ellipsis),
-                if (nombre != null && nombre.isNotEmpty)
-                  Text('Canta $nombre',
-                      style: secundario, maxLines: 1, overflow: TextOverflow.ellipsis)
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                if (detalle.isNotEmpty)
+                  Text(detalle, style: secundario, maxLines: 1, overflow: TextOverflow.ellipsis)
               ])),
               const SizedBox(width: 8),
               if (cancion != null)
-                Text(transponerTono(cancion.tonoOriginal, e.tonoAsignado),
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: ColoresAviso.of(context).infoTexto))
-            ]);
-          }),
-          if (entradas.length > 3) Text('+${entradas.length - 3} más', style: secundario)
-        ]));
+                Container(
+                    width: 36,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: c.primary.withValues(alpha: .1), borderRadius: BorderRadius.circular(8)),
+                    child: Text(transponerTono(cancion.tonoOriginal, e.tonoAsignado),
+                        style: TextStyle(fontWeight: FontWeight.w800, color: c.primary)))
+            ]));
+      }),
+      if (entradas.length > 3)
+        Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('+${entradas.length - 3} más${bloques.isEmpty ? '' : ' · $bloques'}',
+                style: secundario))
+    ]);
   }
 }
 
