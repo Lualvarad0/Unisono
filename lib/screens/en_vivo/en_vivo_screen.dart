@@ -2,9 +2,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/firestore/repositorio.dart';
+import '../../core/formato_fecha.dart';
+import '../../core/theme/app_theme.dart';
+import '../../models/actividad.dart';
+import '../../models/bloque_setlist.dart';
 import '../../models/cancion.dart';
 import '../../models/miembro.dart';
 import '../../models/ritmo.dart';
+import '../../models/setlist_entry.dart';
 import '../../repositories/actividad_repository.dart';
 import '../../repositories/miembro_repository.dart';
 import '../../repositories/nota_repository.dart';
@@ -16,11 +21,18 @@ import '../../services/preferencias_service.dart';
 import '../../services/sync_local/conexion_local_service.dart';
 import '../../services/sync_local/permisos_sync_local.dart';
 import '../../widgets/dialogo_unisono.dart';
+import '../../widgets/estilo/ecualizador_animado.dart';
+import '../../widgets/estilo/franja_ondas.dart';
+import '../../widgets/estilo/punto_en_vivo.dart';
+import '../../widgets/estilo/tarjeta_flotante.dart';
 import '../actividades/actividad_utils.dart';
 import '../actividades/componentes_setlist.dart';
 import 'vista_en_vivo_screen.dart';
 
 enum AccesoServicio { normal, iniciar, seguir }
+
+const _ambarFondoClaro = Color(0xFFFFF4E0), _ambarFondoOscuro = Color(0xFF33270F);
+const _ambarTextoClaro = Color(0xFF5A3A00), _ambarTextoOscuro = Color(0xFFF2B65A);
 
 /// La entrada mantiene las suscripciones mientras la ruta del lector está encima.
 class EnVivoScreen extends StatefulWidget {
@@ -125,7 +137,6 @@ class _EnVivoScreenState extends State<EnVivoScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('En vivo')),
       body: _error != null
           ? Center(child: Text(_error!))
           : _cargando
@@ -172,15 +183,27 @@ class _EntradaServicioState extends State<EntradaServicio> {
     s.fijar(false);
   }
 
+  Future<void> _detener() async {
+    if (await confirmar(context,
+        titulo: '¿Terminar el servicio para todos?',
+        mensaje: 'El equipo dejará de seguirte.',
+        textoConfirmar: 'Terminar')) {
+      widget.sesion.detener();
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
       listenable: widget.sesion,
       builder: (context, _) {
         final s = widget.sesion, a = s.actividad;
-        if (a == null) return const Center(child: Text('Todavía no hay actividades cargadas.'));
+        if (a == null) {
+          return const SafeArea(child: Center(child: Text('Todavía no hay actividades cargadas.')));
+        }
         if (s.incompatible) {
-          return const Center(
-              child: Padding(padding: EdgeInsets.all(24), child: Text(avisoVersion)));
+          return const SafeArea(
+              child:
+                  Center(child: Padding(padding: EdgeInsets.all(24), child: Text(avisoVersion))));
         }
         final lista = s.entradas;
         final listo = s.completo && s.pasos.isNotEmpty && (!s.activa || s.actual != null);
@@ -212,122 +235,307 @@ class _EntradaServicioState extends State<EntradaServicio> {
           });
           return const Center(child: CircularProgressIndicator());
         }
-        final t = Theme.of(context), c = t.colorScheme;
-        final asignadas = lista.where((e) => e.cantanteId == s.yo.id).length;
-        final rol = s.puedeAcordes
-            ? 'Músico${s.yo.instrumento == null ? '' : ' (${s.yo.instrumento})'}'
-            : 'Cantante';
-        final verde =
-            t.brightness == Brightness.dark ? const Color(0xff83e9b0) : const Color(0xff136237);
-        return ListView(padding: const EdgeInsets.all(16), children: [
-          if (s.activa)
-            Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                    color: verde.withValues(alpha: .12), borderRadius: BorderRadius.circular(16)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${s.lider} inició ${a.nombre}',
-                      style: TextStyle(color: verde, fontSize: 18, fontWeight: FontWeight.w800)),
-                  Text(
-                      s.conectados > 0
-                          ? 'Wi-Fi del lugar · ${s.conectados} conectados'
-                          : s.enLinea
-                              ? 'Por internet'
-                              : 'Esperando conexión',
-                      style: TextStyle(color: verde))
-                ]))
-          else ...[
-            Text(a.nombre, style: t.textTheme.headlineSmall),
-            Text(formatearFechaActividad(a.fecha)),
-            // onModoEnVivoIniciado usa el primer cambio de cancionActivaId (docs/API.md).
-            if (!s.esLider)
-              Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text('Todavía no empieza. Te avisamos cuando ${s.lider} inicie.'))
-          ],
-          if (s.activa || s.dirige)
+        return ListView(padding: EdgeInsets.zero, children: [
+          Stack(clipBehavior: Clip.none, children: [
+            Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: FranjaOndas(
+                    child: _EncabezadoFranja(
+                        s: s,
+                        actividad: a,
+                        cantidad: lista.length,
+                        mostrarMenu: s.dirige && s.activa,
+                        onDetener: _detener))),
             Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: SizedBox(
-                    height: 56,
-                    child: FilledButton.icon(
-                        onPressed: listo ? _entrar : null,
-                        icon: const Icon(Icons.play_arrow_rounded),
-                        label: Text(s.activa ? 'Entrar al servicio' : 'Iniciar y dirigir')))),
-          if (!listo)
-            Text(!s.completo
+                padding: const EdgeInsets.only(top: 210, left: 16, right: 16),
+                child: TarjetaFlotante(
+                    child: _TarjetaEstado(
+                        s: s,
+                        listo: listo,
+                        pedirPermisos: widget.pedirPermisos,
+                        onEntrar: _entrar)))
+          ]),
+          if (lista.isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+                child: _OrdenServicio(s: s, ritmos: widget.ritmos, actividad: a, lista: lista))
+        ]);
+      });
+}
+
+class _EncabezadoFranja extends StatelessWidget {
+  const _EncabezadoFranja(
+      {required this.s,
+      required this.actividad,
+      required this.cantidad,
+      required this.mostrarMenu,
+      required this.onDetener});
+  final SesionEnVivo s;
+  final Actividad actividad;
+  final int cantidad;
+  final bool mostrarMenu;
+  final VoidCallback onDetener;
+  @override
+  Widget build(BuildContext context) {
+    final Color colorEstado;
+    final String textoEstado;
+    final bool punto;
+    if (s.sinConexion) {
+      colorEstado = const Color(0xFFF2B65A);
+      textoEstado = 'Sin conexión';
+      punto = false;
+    } else if (s.activa) {
+      colorEstado = Colors.white;
+      textoEstado = 'En vivo';
+      punto = true;
+    } else {
+      colorEstado = FranjaOndas.textoSecundario;
+      textoEstado = 'Esperando';
+      punto = false;
+    }
+    final dia = diasSemana[actividad.fecha.weekday - 1];
+    final diaCorto = '${dia[0].toUpperCase()}${dia.substring(1)} ${actividad.fecha.day}';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 4),
+      Row(children: [
+        const Expanded(
+            child: Text('En vivo',
+                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800))),
+        Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .14),
+                borderRadius: BorderRadius.circular(20)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (punto) ...[const PuntoEnVivo(), const SizedBox(width: 6)],
+              Text(textoEstado,
+                  style: TextStyle(color: colorEstado, fontSize: 12, fontWeight: FontWeight.w800))
+            ])),
+        if (mostrarMenu)
+          PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, color: Colors.white),
+              onSelected: (_) => onDetener(),
+              itemBuilder: (_) => [
+                    PopupMenuItem(
+                        value: 'detener',
+                        child: Text('Detener para todos',
+                            style: TextStyle(color: ColoresAviso.of(context).peligroTexto)))
+                  ])
+      ]),
+      const SizedBox(height: 16),
+      Text(actividad.nombre,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+              color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800, height: 1.15)),
+      const SizedBox(height: 6),
+      Text('$diaCorto · ${formatearHora(actividad.fecha)} · ${cantidadAlabanzas(cantidad)}',
+          style: const TextStyle(color: FranjaOndas.textoSecundario, fontSize: 12))
+    ]);
+  }
+}
+
+class _TarjetaEstado extends StatelessWidget {
+  const _TarjetaEstado(
+      {required this.s, required this.listo, required this.pedirPermisos, required this.onEntrar});
+  final SesionEnVivo s;
+  final bool listo;
+  final VoidCallback pedirPermisos;
+  final VoidCallback onEntrar;
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context), c = t.colorScheme;
+    final oscuro = t.brightness == Brightness.dark;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (!s.activa && s.dirige) ...[
+        SizedBox(
+            height: 56,
+            child: FilledButton.icon(
+                onPressed: listo ? onEntrar : null,
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('Iniciar y dirigir',
+                    style: TextStyle(fontWeight: FontWeight.w700)))),
+        const SizedBox(height: 10),
+        Text('Todos los que estén cerca entran contigo',
+            textAlign: TextAlign.center, style: TextStyle(color: c.onSurfaceVariant))
+      ] else if (s.activa) ...[
+        Row(children: [
+          EcualizadorAnimado(color: c.primary),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Text('${s.lider} inició ${s.actividad!.nombre}',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)))
+        ]),
+        const SizedBox(height: 14),
+        SizedBox(
+            height: 56,
+            child: FilledButton(
+                onPressed: listo ? onEntrar : null,
+                child: const Text('Entrar', style: TextStyle(fontWeight: FontWeight.w700))))
+      ] else ...[
+        Row(children: [
+          EcualizadorAnimado(animar: false, color: c.onSurfaceVariant),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Text('Todavía no empieza. Te avisamos cuando ${s.lider} inicie.',
+                  style: TextStyle(color: c.onSurfaceVariant)))
+        ])
+      ],
+      if (!listo) ...[
+        const SizedBox(height: 10),
+        Text(
+            !s.completo
                 ? 'Faltan alabanzas por sincronizar.'
                 : s.pasos.isEmpty
                     ? 'No hay secciones para mostrar.'
-                    : 'Esperando el programa actualizado.'),
-          if (s.activa)
-            Card(
-                child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text.rich(TextSpan(text: 'Entras como ', children: [
-                      TextSpan(text: rol, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      TextSpan(
-                          text: s.dirige
-                              ? '. Dirigirás al equipo.'
-                              : '. Verás ${s.puedeAcordes ? 'letra y acordes' : 'solo la letra'} y seguirás a ${s.lider}. Cantas $asignadas ${asignadas == 1 ? 'alabanza' : 'alabanzas'}.')
-                    ])))),
-          if (s.activa && s.dirige)
-            TextButton(
-                onPressed: () async {
-                  if (await confirmar(context,
-                          titulo: '¿Detener para todos?',
-                          mensaje: 'El equipo dejará de seguirte.',
-                          textoConfirmar: 'Detener') &&
-                      context.mounted) {
-                    s.detener();
-                  }
-                },
-                child: const Text('Detener para todos')),
-          if (s.sinConexion) const Text('Sin conexión con el equipo'),
+                    : 'Esperando el programa actualizado.',
+            style: TextStyle(color: c.onSurfaceVariant))
+      ],
+      if (!s.localDisponible) ...[
+        const SizedBox(height: 14),
+        Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: oscuro ? _ambarFondoOscuro : _ambarFondoClaro,
+                borderRadius: BorderRadius.circular(12)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(Icons.warning_amber_rounded,
+                    color: oscuro ? _ambarTextoOscuro : _ambarTextoClaro, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(
+                        '${s.enLinea ? 'Solo por internet. ' : ''}Activa Bluetooth y ubicación para usar el Wi-Fi del lugar.',
+                        style: TextStyle(
+                            color: oscuro ? _ambarTextoOscuro : _ambarTextoClaro, fontSize: 13)))
+              ]),
+              const SizedBox(height: 8),
+              OutlinedButton(onPressed: pedirPermisos, child: const Text('Activar permisos'))
+            ]))
+      ]
+    ]);
+  }
+}
+
+class _OrdenServicio extends StatelessWidget {
+  const _OrdenServicio(
+      {required this.s, required this.ritmos, required this.actividad, required this.lista});
+  final SesionEnVivo s;
+  final List<Ritmo> ritmos;
+  final Actividad actividad;
+  final List<SetlistEntry> lista;
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Orden del servicio', style: t.textTheme.titleLarge),
+      const SizedBox(height: 10),
+      for (final b in actividad.bloquesOrdenados)
+        if (lista.any((e) => e.bloqueId == b.id))
+          _Bloque(s: s, ritmos: ritmos, bloque: b, lista: lista)
+    ]);
+  }
+}
+
+class _Bloque extends StatelessWidget {
+  const _Bloque({required this.s, required this.ritmos, required this.bloque, required this.lista});
+  final SesionEnVivo s;
+  final List<Ritmo> ritmos;
+  final BloqueSetlist bloque;
+  final List<SetlistEntry> lista;
+  @override
+  Widget build(BuildContext context) {
+    final color = colorDeBloque(context, bloque, ritmos);
+    final filas = lista.where((e) => e.bloqueId == bloque.id).length;
+    return Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(
-                  'Wi-Fi del lugar ${s.localDisponible ? '✓' : '—'} · Internet ${s.enLinea ? '✓' : '—'}',
-                  style: TextStyle(color: c.onSurfaceVariant))),
-          if (!s.localDisponible) ...[
-            Text(
-                '${s.enLinea ? 'Solo por internet. ' : ''}Activa Bluetooth y ubicación para usar el Wi-Fi del lugar.'),
-            OutlinedButton(onPressed: widget.pedirPermisos, child: const Text('Activar permisos'))
-          ],
-          for (final b in a.bloquesOrdenados)
-            if (lista.any((e) => e.bloqueId == b.id)) ...[
-              Padding(
-                  padding: const EdgeInsets.only(top: 22, bottom: 8),
-                  child: Row(children: [
-                    PuntoBloque(b, widget.ritmos),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(b.nombre, style: t.textTheme.titleMedium))
-                  ])),
-              for (final (i, e) in lista.indexed)
-                if (e.bloqueId == b.id) ...[
-                  ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(radius: 16, child: Text('${i + 1}')),
-                      title: Text(s.canciones[e.cancionId]?.titulo ?? 'Por sincronizar'),
-                      subtitle:
-                          Text('Canta: ${e.cantanteId == s.yo.id ? 'tú' : s.nombre(e.cantanteId)}'),
-                      trailing: Text(
-                          Acorde.parse(s.canciones[e.cancionId]?.tonoOriginal ?? '')
-                              .transponer(e.tonoAsignado)
-                              .toString(),
-                          style: t.textTheme.titleMedium)),
-                  for (final (j, p) in s.pasos.indexed)
-                    if (p.entradaIndice == i &&
-                        p.parteIndice != null &&
-                        (j == 0 || !p.mismaParte(s.pasos[j - 1])))
-                      Padding(
-                          padding: const EdgeInsets.fromLTRB(48, 0, 8, 6),
-                          child: Text('${p.parteIndice! + 1} · ${p.titulo} · ${p.tono}')),
-                  if (e.enganchadaConSiguiente && i + 1 < lista.length)
-                    const Center(child: Text('🔗 sin pausa')),
-                  const Divider(height: 1)
-                ]
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(children: [
+                Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(bloque.nombre,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+                Text(cantidadAlabanzas(filas),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))
+              ])),
+          for (final (i, e) in lista.indexed)
+            if (e.bloqueId == bloque.id) ...[
+              _FilaAlabanza(s: s, e: e, numero: i + 1, color: color),
+              for (final (j, p) in s.pasos.indexed)
+                if (p.entradaIndice == i &&
+                    p.parteIndice != null &&
+                    (j == 0 || !p.mismaParte(s.pasos[j - 1])))
+                  Padding(
+                      padding: const EdgeInsets.fromLTRB(44, 0, 8, 8),
+                      child: Text('${p.parteIndice! + 1} · ${p.titulo} · ${p.tono}',
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))),
+              if (e.enganchadaConSiguiente && i + 1 < lista.length)
+                _ConectorEnganchada(color: color)
             ]
-        ]);
-      });
+        ]));
+  }
+}
+
+class _FilaAlabanza extends StatelessWidget {
+  const _FilaAlabanza(
+      {required this.s, required this.e, required this.numero, required this.color});
+  final SesionEnVivo s;
+  final SetlistEntry e;
+  final int numero;
+  final Color color;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final esTuTurno = e.cantanteId == s.yo.id;
+    final titulo = s.canciones[e.cancionId]?.titulo ?? 'Por sincronizar';
+    final tono = Acorde.parse(s.canciones[e.cancionId]?.tonoOriginal ?? '')
+        .transponer(e.tonoAsignado)
+        .toString();
+    return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(children: [
+          CircleAvatar(radius: 14, child: Text('$numero')),
+          const SizedBox(width: 10),
+          Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(esTuTurno ? 'Canta: tú' : 'Canta: ${s.nombre(e.cantanteId)}',
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: esTuTurno ? FontWeight.w700 : FontWeight.w400,
+                    color: esTuTurno ? c.primary : c.onSurfaceVariant))
+          ])),
+          Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                  color: color.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: color.withValues(alpha: .4))),
+              child: Text(tono, style: TextStyle(color: color, fontWeight: FontWeight.w800)))
+        ]));
+  }
+}
+
+class _ConectorEnganchada extends StatelessWidget {
+  const _ConectorEnganchada({required this.color});
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Padding(
+      padding: const EdgeInsets.only(left: 44, bottom: 4),
+      child: Row(children: [
+        const Icon(Icons.link, size: 15, color: Color(0xFFBA5D07)),
+        const SizedBox(width: 6),
+        const Text('sin pausa',
+            style: TextStyle(color: Color(0xFFBA5D07), fontWeight: FontWeight.w700, fontSize: 12)),
+        const SizedBox(width: 8),
+        Expanded(child: Container(height: 1, color: color.withValues(alpha: .25)))
+      ]));
 }

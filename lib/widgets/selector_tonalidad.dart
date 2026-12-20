@@ -51,7 +51,7 @@ class SelectorTonalidad extends StatelessWidget {
             tamano: tamanoBoton,
           ),
           SizedBox(
-            width: 40,
+            width: 54,
             child: Text(
               tono,
               textAlign: TextAlign.center,

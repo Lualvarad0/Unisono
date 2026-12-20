@@ -10,10 +10,6 @@ import 'package:app_alabanzas/models/ritmo.dart';
 import 'package:app_alabanzas/models/setlist_entry.dart';
 import 'package:app_alabanzas/core/formato_fecha.dart';
 
-const escalaCromatica = [
-  'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B', //
-];
-
 /// "Domingo 10 de noviembre" — para tarjetas y encabezados de Actividad.
 String formatearFechaActividad(DateTime fecha) => formatearFechaLarga(fecha);
 
@@ -31,6 +27,17 @@ String etiquetaRelativa(DateTime fecha, [DateTime? hoy]) {
   DateTime civil(DateTime d) => DateTime.utc(d.year, d.month, d.day);
   final dias = civil(fecha).difference(civil(hoy ?? DateTime.now())).inDays;
   return switch (dias) { 0 => 'Hoy', 1 => 'Mañana', >= 2 && < 7 => 'En $dias días', _ => '' };
+}
+
+/// "en 18 h" / "en 3 días" / "ahora" — cuenta regresiva corta para la
+/// pastilla de "Próximo servicio" (distinta de `etiquetaRelativa`, que
+/// cuenta días civiles en vez de tiempo real hasta la hora del servicio).
+String cuentaRegresiva(DateTime fecha, [DateTime? ahora]) {
+  final diff = fecha.difference(ahora ?? DateTime.now());
+  if (diff.inMinutes <= 0) return 'ahora';
+  if (diff.inHours < 1) return 'en ${diff.inMinutes} min';
+  if (diff.inHours < 24) return 'en ${diff.inHours} h';
+  return diff.inDays == 1 ? 'en 1 día' : 'en ${diff.inDays} días';
 }
 
 bool puedeEliminarActividades(Miembro miembro) => true;

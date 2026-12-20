@@ -9,6 +9,10 @@ import '../../models/nota.dart';
 import '../../services/en_vivo/recorrido_en_vivo.dart';
 import '../../services/en_vivo/sesion_en_vivo.dart';
 import '../../services/preferencias_service.dart';
+import '../../widgets/estilo/ecualizador_animado.dart';
+import '../../widgets/estilo/franja_ondas.dart';
+import '../../widgets/estilo/punto_en_vivo.dart';
+import '../../widgets/estilo/tarjeta_flotante.dart';
 import '../../widgets/linea_chordpro_widget.dart';
 part 'contexto_en_vivo.dart';
 part 'navegacion_en_vivo.dart';
@@ -166,34 +170,17 @@ class _VistaEnVivoScreenState extends State<VistaEnVivoScreen> {
                 final compacto = lim.maxWidth <= 380 ||
                     lim.maxHeight < 740 ||
                     MediaQuery.textScalerOf(context).scale(14) > 17;
+                final notas = s.notas.where((n) => n.cancionId == p.cancionId).toList();
                 return Column(children: [
-                  Row(children: [
-                    IconButton(
-                        tooltip: 'Salir',
-                        onPressed: () => _salir(ctx),
-                        icon: const Icon(Icons.close)),
-                    Expanded(
-                        child: Text(
-                            s.dirige
-                                ? 'DIRIGIENDO · ${s.conectados} conectados'
-                                : 'SIGUIENDO A ${s.lider}',
-                            style: _rotulo.copyWith(color: s.dirige ? _verde : _azul),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis)),
-                    Text('Alabanza ${p.entradaIndice + 1} de ${s.entradas.length}',
-                        style: const TextStyle(fontSize: 12, color: _muted)),
-                    const SizedBox(width: 10)
-                  ]),
-                  if (s.sinConexion)
-                    const Text('Sin conexión con el equipo', style: TextStyle(color: _ambar)),
-                  ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: lim.maxHeight * .37),
-                      child: SingleChildScrollView(
-                          key: ValueKey(p.entradaIndice),
-                          child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
-                              child: _Contexto(
-                                  key: ValueKey(p.entradaIndice), s: s, compacto: compacto)))),
+                  _EncabezadoCompacto(s: s, onSalir: () => _salir(ctx)),
+                  if (notas.isNotEmpty)
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        child: _NotasEquipo(
+                            key: ValueKey((p.entradaIndice, compacto)),
+                            notas: notas,
+                            s: s,
+                            compacto: compacto)),
                   SizedBox(
                       height: 48,
                       child: SingleChildScrollView(
@@ -244,28 +231,35 @@ class _VistaEnVivoScreenState extends State<VistaEnVivoScreen> {
                               extra: i == s.indice ? s.extra : 0,
                               acordes: _acordes,
                               escala: escala))),
-                  if (cambio != null) _Aviso(p: p, cambio: cambio, proximo: proximo!),
-                  if (s.dirige)
-                    _Controles(s: s)
-                  else
-                    Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Row(children: [
-                          if (!s.puedeAcordes)
-                            const Expanded(
-                                child: Text('Entraste como Cantante · solo letra',
-                                    style: TextStyle(fontSize: 12, color: _muted)))
-                          else
-                            Expanded(
-                                child: TextButton(
-                                    onPressed: () => setState(() => _acordes = !_acordes),
-                                    child: Text(_acordes ? 'Ver solo letra' : 'Ver acordes'))),
-                          TextButton(onPressed: () => _tamano(ctx), child: const Text('A− A+'))
-                        ]))
+                  AnimatedSwitcher(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 250),
+                      transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                              position: Tween<Offset>(begin: const Offset(0, .2), end: Offset.zero)
+                                  .animate(anim),
+                              child: child)),
+                      child: cambio == null
+                          ? const SizedBox.shrink(key: ValueKey('sin-aviso'))
+                          : _Aviso(
+                              key: ValueKey('${proximo!.entradaIndice}-${proximo.seccionIndice}'),
+                              p: p,
+                              cambio: cambio,
+                              proximo: proximo,
+                              color: _color(
+                                  s.actividad!.bloquesOrdenados
+                                      .firstWhere((b) => b.id == proximo.bloqueId),
+                                  s))),
+                  _Controles(
+                      s: s, acordes: _acordes, onAcordes: _alternarAcordes, onTamano: _tamano)
                 ]);
               }))));
         }));
   }
+
+  void _alternarAcordes() => setState(() => _acordes = !_acordes);
 }
 
 class _Letra extends StatelessWidget {
@@ -345,31 +339,43 @@ class _Letra extends StatelessWidget {
 }
 
 class _Aviso extends StatelessWidget {
-  const _Aviso({required this.p, required this.cambio, required this.proximo});
+  const _Aviso(
+      {super.key, required this.p, required this.cambio, required this.proximo, required this.color});
   final PasoEnVivo p, proximo;
   final CambioProximo cambio;
+  final Color color;
   @override
-  Widget build(BuildContext context) => Container(
-      color: _fondoNota,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      child: Row(children: [
-        const Icon(Icons.link, color: _ambar),
-        const SizedBox(width: 8),
-        Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('DESPUÉS DE ESTE ${p.etiqueta.toUpperCase()}',
-              style: _rotulo.copyWith(color: _ambar), maxLines: 1, overflow: TextOverflow.ellipsis),
-          Text(
-              [
-                '${(proximo.parteIndice ?? proximo.entradaIndice) + 1}',
-                cambio.titulo,
-                cambio.primeraSeccion,
-                if (cambio.cambiaTono) 'cambia a ${cambio.tono}',
-                if (cambio.sinPausa) 'sin pausa'
-              ].join(' · '),
-              style: const TextStyle(color: _ambar, fontWeight: FontWeight.w700, fontSize: 13),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis)
-        ]))
-      ]));
+  Widget build(BuildContext context) => Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: TarjetaFlotante(
+          padding: EdgeInsets.zero,
+          child: IntrinsicHeight(
+              child: Row(children: [
+            Container(
+                width: 5,
+                decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(22)))),
+            Expanded(
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('SIGUE: DESPUÉS DE ESTE ${p.etiqueta.toUpperCase()}',
+                          style: _rotulo.copyWith(color: _ambar),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis),
+                      Text(
+                          [
+                            '${(proximo.parteIndice ?? proximo.entradaIndice) + 1}',
+                            cambio.titulo,
+                            cambio.primeraSeccion,
+                            if (cambio.cambiaTono) 'cambia a ${cambio.tono}',
+                            if (cambio.sinPausa) 'sin pausa'
+                          ].join(' · '),
+                          style: const TextStyle(
+                              color: _ambar, fontWeight: FontWeight.w700, fontSize: 13),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis)
+                    ])))
+          ]))));
 }

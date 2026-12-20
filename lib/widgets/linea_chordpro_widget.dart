@@ -55,7 +55,9 @@ class LineaChordProWidget extends StatelessWidget {
     );
 
     if (!mostrarAcordes) {
-      if (linea.esProgresion || linea.soloLetra.trim().isEmpty) return const SizedBox(height: 12);
+      if (linea.esProgresion || linea.soloLetra.trim().isEmpty) {
+        return const SizedBox(height: 12);
+      }
       return Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: Text(linea.soloLetra, style: estiloLetra),
@@ -78,7 +80,8 @@ class LineaChordProWidget extends StatelessWidget {
               Text(e.texto,
                   style: e.acorde
                       ? estiloAcorde
-                      : estiloAcorde.copyWith(color: tema.colorScheme.onSurfaceVariant))
+                      : estiloAcorde.copyWith(
+                          color: tema.colorScheme.onSurfaceVariant))
           ]));
     }
     final palabras = _armarPalabras();
@@ -90,9 +93,7 @@ class LineaChordProWidget extends StatelessWidget {
         runSpacing: tieneAcordes ? 6 : 2,
         children: [
           for (final palabra in palabras)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Wrap(
               children: [
                 for (final pieza in palabra)
                   _PiezaWidget(
@@ -110,7 +111,7 @@ class LineaChordProWidget extends StatelessWidget {
   }
 
   /// Parte los segmentos en palabras; cada palabra es una lista de piezas
-  /// (acorde opcional + trozo de texto) que no se puede cortar al hacer
+  /// (acorde opcional + trozo de texto) que solo se corta si supera el ancho disponible al hacer
   /// wrap. El espacio final de cada palabra viaja con ella.
   List<List<_Pieza>> _armarPalabras() {
     final palabras = <List<_Pieza>>[];
