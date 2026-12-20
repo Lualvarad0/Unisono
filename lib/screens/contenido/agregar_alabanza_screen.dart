@@ -221,6 +221,10 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
     final resultado = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => EditorSimpleScreen(
+            titulo: _tituloController.text.trim(),
+            compas: _compasController.text.trim().isEmpty
+                ? '4/4'
+                : _compasController.text.trim(),
             tonoInicial: _tono,
             onTono: (t) => _tono = t,
             contenidoInicial: _contenidoChordPro),
