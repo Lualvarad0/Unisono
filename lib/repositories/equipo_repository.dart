@@ -20,12 +20,14 @@ class EquipoRepository extends FirestoreRepository<Equipo> {
         );
 
   // Sin "O"/"0" ni "I"/"1"/"L" — letras y números que se confunden entre
-  // sí al dictar el código por WhatsApp o de memoria.
-  static const _caracteres = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  // sí al dictar el código por WhatsApp o de memoria. Público: también lo
+  // usa `CodigoInvitacionScreen` para filtrar lo que se escribe o se
+  // pega, antes incluso de verificar nada contra el servidor.
+  static const caracteresCodigo = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
   String _generarCodigo() {
     final azar = Random.secure();
-    return List.generate(6, (_) => _caracteres[azar.nextInt(_caracteres.length)]).join();
+    return List.generate(6, (_) => caracteresCodigo[azar.nextInt(caracteresCodigo.length)]).join();
   }
 
   /// Un código que ningún otro equipo esté usando ya — con 32^6

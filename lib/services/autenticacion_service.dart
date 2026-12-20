@@ -36,7 +36,7 @@ class AutenticacionService {
         password: contrasena,
       );
     } on FirebaseAuthException catch (e) {
-      throw AutenticacionExcepcion(_mensaje(e.code));
+      throw AutenticacionExcepcion(_mensaje(e.code), sinConexion: e.code == _codigoSinConexion);
     }
   }
 
@@ -51,7 +51,7 @@ class AutenticacionService {
       );
       await _marcarBienvenidaPendiente(credencial.user);
     } on FirebaseAuthException catch (e) {
-      throw AutenticacionExcepcion(_mensaje(e.code));
+      throw AutenticacionExcepcion(_mensaje(e.code), sinConexion: e.code == _codigoSinConexion);
     }
   }
 
@@ -128,7 +128,7 @@ class AutenticacionService {
       }
       return true;
     } on FirebaseAuthException catch (e) {
-      throw AutenticacionExcepcion(_mensaje(e.code));
+      throw AutenticacionExcepcion(_mensaje(e.code), sinConexion: e.code == _codigoSinConexion);
     } catch (_) {
       throw const AutenticacionExcepcion(
         'No se pudo iniciar sesión con Google. Prueba de nuevo.',
@@ -143,6 +143,8 @@ class AutenticacionService {
     await GoogleSignIn().signOut();
     await _auth.signOut();
   }
+
+  static const _codigoSinConexion = 'network-request-failed';
 
   static String _mensaje(String codigo) => switch (codigo) {
         'invalid-email' => 'Ese correo no parece válido.',
@@ -164,9 +166,14 @@ class AutenticacionService {
 /// Error de autenticación ya traducido a un mensaje que se puede mostrar
 /// directo en pantalla.
 class AutenticacionExcepcion implements Exception {
-  const AutenticacionExcepcion(this.mensaje);
+  const AutenticacionExcepcion(this.mensaje, {this.sinConexion = false});
 
   final String mensaje;
+
+  /// `true` cuando Firebase Auth falló específicamente por falta de
+  /// conexión — a diferencia de un error de credenciales, la pantalla
+  /// muestra esto como aviso informativo (ámbar), no como error de campo.
+  final bool sinConexion;
 
   @override
   String toString() => mensaje;
