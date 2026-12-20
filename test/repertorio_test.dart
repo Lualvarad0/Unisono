@@ -58,9 +58,11 @@ void main() {
       }
 
       await tocar('Abrir');
+      await tocar('Acordes');
       await tocar('Una');
       await tocar('Tono C');
       await tocar('D');
+      await tocar('Usar D');
       await tocar(mover ? 'Transponer los acordes' : 'Solo corregir el tono');
       await tocar('Vista previa');
       expect(find.text('Segunda'), findsOneWidget);
@@ -131,13 +133,14 @@ void main() {
       expect(find.byType(EditorSimpleScreen), findsOneWidget);
       await tester.tap(find.byType(TextField).first);
       await tester.enterText(find.byType(TextField).first, 'Una voz');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      tester.testTextInput.hide();
       await tester.pumpAndSettle();
+      await tocar('Acordes');
       await tocar('Una');
-      await tocar('C');
-      expect(find.text('Acorde para «voz»'), findsOneWidget);
+      await tocar('Siguiente →');
+      expect(find.textContaining('Acorde para «voz»'), findsOneWidget);
       await tocar('Dm');
-      expect(find.text('Otro acorde…'), findsNothing);
+      expect(find.text('Otro…'), findsOneWidget);
       await tocar('Vista previa');
       await tocar('Listo');
       expect(find.text('Editar letra y acordes'), findsOneWidget);

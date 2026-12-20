@@ -1,48 +1,17 @@
 import 'package:flutter/material.dart';
-import '../../services/chordpro/paleta_acordes.dart';
+import '../../widgets/hoja_tono.dart';
 
 Future<({String tono, bool transponer})?> elegirCambio(
     BuildContext context, String actual, bool hayAcordes,
     {String? sugerido, String? elegido}) async {
-  var menor = (sugerido ?? actual).endsWith('m');
-  final nuevo = elegido ??
-      await showModalBottomSheet<String>(
-          context: context,
-          showDragHandle: true,
-          builder: (ctx) => StatefulBuilder(
-              builder: (ctx, actualizar) => SafeArea(
-                  child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        SwitchListTile(
-                            title: Text(menor ? 'Menor' : 'Mayor'),
-                            value: menor,
-                            onChanged: (v) => actualizar(() => menor = v)),
-                        for (var i = 0; i < 12; i += 4)
-                          Row(children: [
-                            for (final nota in tonos.skip(i).take(4))
-                              Expanded(child: Builder(builder: (context) {
-                                final t = nota + (menor ? 'm' : '');
-                                final activo = indiceTono(sugerido ?? actual) ==
-                                        indiceTono(t) &&
-                                    (sugerido ?? actual).endsWith('m') == menor;
-                                return TextButton(
-                                    style: activo
-                                        ? TextButton.styleFrom(
-                                            backgroundColor: Theme.of(context)
-                                                .colorScheme
-                                                .primary,
-                                            foregroundColor: Colors.white)
-                                        : null,
-                                    onPressed: () => Navigator.pop(ctx, t),
-                                    child: Text(t));
-                              }))
-                          ])
-                      ])))));
+  final nuevo = elegido ?? await mostrarHojaTono(context, sugerido ?? actual);
   if (nuevo == null || nuevo == actual || !context.mounted) return null;
-  final mover = hayAcordes
+  final mover = hayAcordes && actual.endsWith('m') == nuevo.endsWith('m')
       ? await showModalBottomSheet<bool>(
           context: context,
+          sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+              ? AnimationStyle.noAnimation
+              : null,
           showDragHandle: true,
           builder: (ctx) => SafeArea(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
