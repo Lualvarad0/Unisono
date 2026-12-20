@@ -12,6 +12,7 @@ import 'detalle_alabanza_screen.dart';
 import 'controles_alabanza.dart';
 
 import '../../core/theme/app_theme.dart';
+import 'otro_acorde.dart';
 part 'paso_acordes.dart';
 part 'seccion_editable.dart';
 
