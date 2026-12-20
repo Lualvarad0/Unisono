@@ -74,7 +74,9 @@ void main() {
     s.dispose();
   });
   Future<SesionEnVivo> montar(WidgetTester t, RolMiembro rol,
-      {bool recordar = true, bool iniciar = true}) async {
+      {bool recordar = true,
+      bool iniciar = true,
+      AccesoServicio acceso = AccesoServicio.normal}) async {
     t.view.physicalSize = const Size(360, 740);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -92,20 +94,38 @@ void main() {
                     .copyWith(textScaler: const TextScaler.linear(1.3), disableAnimations: true),
                 child: child!),
             home: Scaffold(
-                body: EntradaServicio(sesion: s, ritmos: const [], pedirPermisos: () {})))));
+                body: EntradaServicio(
+                    acceso: acceso, sesion: s, ritmos: const [], pedirPermisos: () {})))));
     await t.pumpAndSettle();
-    if (s.dirige && iniciar) {
+    if (s.dirige && iniciar && acceso != AccesoServicio.iniciar) {
       await t.tap(find.text('Iniciar y dirigir'));
       await t.pumpAndSettle();
     }
     return s;
   }
+
   testWidgets('Entrada muestra el estado correcto según el rol', (t) async {
     await montar(t, RolMiembro.lider, iniciar: false);
     expect(find.text('Iniciar y dirigir'), findsOneWidget);
     expect(find.text('Todos los que estén cerca entran contigo'), findsOneWidget);
   });
 
+  testWidgets('Setlists inicia una sola sesión y publica por ambas vías', (t) async {
+    final s = await montar(t, RolMiembro.lider, recordar: false, acceso: AccesoServicio.iniciar);
+    expect(find.byType(VistaEnVivoScreen), findsOneWidget);
+    expect(nube.single.actividadId, actividad.id);
+    expect(local.single, nube.single);
+    s.detener();
+    await t.pumpAndSettle();
+    expect(s.activa, isFalse);
+    expect(find.byType(VistaEnVivoScreen), findsNothing);
+  });
+  testWidgets('Setlists permite seguir sin publicar ni requerir un ingreso anterior', (t) async {
+    await montar(t, RolMiembro.cantante, recordar: false, acceso: AccesoServicio.seguir);
+    expect(find.byType(VistaEnVivoScreen), findsOneWidget);
+    expect(nube, isEmpty);
+    expect(local, isEmpty);
+  });
   for (final rol in [RolMiembro.cantante, RolMiembro.musico]) {
     testWidgets('Reingreso de ${rol.name} sin selector y sin deslizamiento', (t) async {
       final s = await montar(t, rol);

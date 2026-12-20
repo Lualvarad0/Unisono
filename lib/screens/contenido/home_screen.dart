@@ -66,8 +66,7 @@ class HomeScreen extends StatelessWidget {
         ],
         child: ListView(padding: EdgeInsets.zero, children: [
           Stack(clipBehavior: Clip.none, children: [
-            Positioned(
-                top: 0, left: 0, right: 0, child: FranjaOndas(child: _Franja(_saludo()))),
+            Positioned(top: 0, left: 0, right: 0, child: FranjaOndas(child: _Franja(_saludo()))),
             Padding(
                 padding: const EdgeInsets.only(top: 210, left: 16, right: 16),
                 child: TarjetaFlotante(child: _TarjetaProximoServicio(onModoEnVivo)))
@@ -157,8 +156,9 @@ class _FranjaState extends State<_Franja> {
     final equipo = context.watch<Equipo>().nombre;
     final ahora = DateTime.now();
     final proxima = _proximaActividad(context.watch<List<Actividad>?>(), ahora);
-    final tocaUsuario =
-        proxima != null && miembro != null && proxima.setlist.any((e) => e.cantanteId == miembro.id);
+    final tocaUsuario = proxima != null &&
+        miembro != null &&
+        proxima.setlist.any((e) => e.cantanteId == miembro.id);
     final listo = context.watch<List<Cancion>?>() != null;
     return StreamBuilder<bool>(
         stream: _enLinea,
@@ -215,20 +215,24 @@ class _FranjaState extends State<_Franja> {
                       Container(
                           width: 7,
                           height: 7,
-                          decoration:
-                              const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFF2B65A))),
+                          decoration: const BoxDecoration(
+                              shape: BoxShape.circle, color: Color(0xFFF2B65A))),
                     const SizedBox(width: 6),
                     Flexible(
                         child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(texto,
                                 style: const TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white))))
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white))))
                   ])));
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const SizedBox(height: 4),
             Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-              _Avatar(foto: foto, inicial: nombre.isEmpty ? '?' : nombre.characters.first.toUpperCase()),
+              _Avatar(
+                  foto: foto,
+                  inicial: nombre.isEmpty ? '?' : nombre.characters.first.toUpperCase()),
               const SizedBox(width: 12),
               Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -266,7 +270,10 @@ class _Avatar extends StatelessWidget {
     if (foto != null && foto.isNotEmpty) {
       return ClipOval(
           child: Image.network(foto,
-              width: 46, height: 46, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _iniciales()));
+              width: 46,
+              height: 46,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _iniciales()));
     }
     return _iniciales();
   }
@@ -282,7 +289,8 @@ class _Avatar extends StatelessWidget {
               end: Alignment.bottomRight,
               colors: [Colors.white, Color(0xFFDCE6FF)])),
       child: Text(inicial,
-          style: const TextStyle(color: Color(0xFF1F55D0), fontWeight: FontWeight.w800, fontSize: 18)));
+          style: const TextStyle(
+              color: Color(0xFF1F55D0), fontWeight: FontWeight.w800, fontSize: 18)));
 }
 
 class _CalendarioDashboard extends StatelessWidget {
@@ -327,7 +335,7 @@ class _CalendarioDashboard extends StatelessWidget {
                 leading: const Icon(Icons.event_outlined),
                 title: Text(actividad.nombre),
                 subtitle: Text(
-                  '${TimeOfDay.fromDateTime(actividad.fecha).format(context)} · '
+                  '${formatearHora(actividad.fecha)} · '
                   '${cantidadAlabanzas(actividad.setlist.length)}',
                 ),
                 onTap: () {
@@ -371,7 +379,8 @@ class _CalendarioDashboard extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         const Expanded(
-            child: Text('Esta semana', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+            child:
+                Text('Esta semana', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
         TextButton(
             style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.primary),
             onPressed: () async {
@@ -395,7 +404,9 @@ class _CalendarioDashboard extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: Theme.of(context).colorScheme.outlineVariant)),
           child: TiraSemana(
-              diasConActividad: dias, onDiaSeleccionado: tocar, colorPuntoServicio: _puntoServicio)),
+              diasConActividad: dias,
+              onDiaSeleccionado: tocar,
+              colorPuntoServicio: _puntoServicio)),
       if (siguiente != null) ...[
         const SizedBox(height: 8),
         Row(children: [
@@ -433,7 +444,10 @@ class _TarjetaProximoServicio extends StatelessWidget {
         Expanded(
             child: Text('PRÓXIMO SERVICIO',
                 style: TextStyle(
-                    fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: .8, color: c.primary))),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .8,
+                    color: c.primary))),
         if (proxima != null) _PastillaEstado(proxima: proxima, ahora: ahora)
       ]),
       const SizedBox(height: 10),
@@ -509,7 +523,8 @@ class _PastillaEstado extends StatelessWidget {
     return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-            color: activa ? azul.exitoSuave : azul.ambarSuave, borderRadius: BorderRadius.circular(14)),
+            color: activa ? azul.exitoSuave : azul.ambarSuave,
+            borderRadius: BorderRadius.circular(14)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (activa)
             const PuntoEnVivo(tamano: 7)
@@ -565,7 +580,8 @@ class _VistaSetlist extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 10),
             decoration: indice == 0
                 ? null
-                : BoxDecoration(border: Border(top: BorderSide(color: c.outlineVariant, width: .5))),
+                : BoxDecoration(
+                    border: Border(top: BorderSide(color: c.outlineVariant, width: .5))),
             child: Row(children: [
               SizedBox(width: 20, child: Text('${indice + 1}', style: numero)),
               Expanded(
@@ -584,7 +600,8 @@ class _VistaSetlist extends StatelessWidget {
                     height: 28,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                        color: c.primary.withValues(alpha: .1), borderRadius: BorderRadius.circular(8)),
+                        color: c.primary.withValues(alpha: .1),
+                        borderRadius: BorderRadius.circular(8)),
                     child: Text(transponerTono(cancion.tonoOriginal, e.tonoAsignado),
                         style: TextStyle(fontWeight: FontWeight.w800, color: c.primary)))
             ]));
@@ -744,7 +761,9 @@ class _Recientes extends StatelessWidget {
                               fit: BoxFit.scaleDown,
                               child: Text(cancion.tonoOriginal,
                                   style: const TextStyle(
-                                      fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white)))),
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white)))),
                       title: Text(cancion.titulo, style: _fila),
                       subtitle: detalle.isEmpty ? null : Text(detalle, style: _secundario(context)),
                       trailing: const Icon(Icons.chevron_right),

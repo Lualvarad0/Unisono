@@ -56,56 +56,58 @@ Future<BloqueSetlist?> editarBloque(BuildContext context, List<Ritmo> ritmos,
   var nombre = existente?.nombre ?? '';
   final ids = {...?existente?.ritmoIds};
   return showModalBottomSheet<BloqueSetlist>(
-      context: context,
+      context: Navigator.of(context).context,
       showDragHandle: true,
       useSafeArea: true,
       isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-          builder: (ctx, cambiar) => SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.viewInsetsOf(ctx).bottom),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text(existente == null ? 'Nuevo bloque' : 'Cambiar géneros',
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 16),
-                TextFormField(
-                    initialValue: nombre,
-                    decoration: const InputDecoration(labelText: 'Nombre'),
-                    onChanged: (s) => cambiar(() => nombre = s.trim())),
-                const SizedBox(height: 16),
-                const Text('¿Qué géneros entran?', style: TextStyle(fontWeight: FontWeight.w700)),
-                Wrap(spacing: 6, children: [
-                  FilterChip(
-                      label: const Text('Todos'),
-                      selected: ids.isEmpty,
-                      onSelected: (_) => cambiar(ids.clear)),
-                  for (final r in ritmos)
-                    FilterChip(
-                        label: Text(r.nombre),
-                        selected: ids.contains(r.id),
-                        onSelected: (si) => cambiar(() {
-                              if (si) {
-                                ids.add(r.id);
-                              } else {
-                                ids.remove(r.id);
-                              }
-                            }))
-                ]),
-                const SizedBox(height: 16),
-                AccionesDialogo(
-                    textoSecundario: 'Cancelar',
-                    onSecundario: () => Navigator.pop(ctx),
-                    textoPrimario: existente == null ? 'Agregar bloque' : 'Listo',
-                    onPrimario: nombre.isEmpty
-                        ? null
-                        : () => Navigator.pop(
-                            ctx,
-                            BloqueSetlist(
-                                id: existente?.id ?? BloqueSetlist.nuevoId(),
-                                nombre: nombre,
-                                orden: existente?.orden ?? orden,
-                                ritmoIds: ids.toList(),
-                                color: existente?.color)))
-              ]))));
+      builder: (ctx) => TemaSetlist(
+          child: StatefulBuilder(
+              builder: (ctx, cambiar) => SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.viewInsetsOf(ctx).bottom),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text(existente == null ? 'Nuevo bloque' : 'Cambiar géneros',
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                        initialValue: nombre,
+                        decoration: const InputDecoration(labelText: 'Nombre'),
+                        onChanged: (s) => cambiar(() => nombre = s.trim())),
+                    const SizedBox(height: 16),
+                    const Text('¿Qué géneros entran?',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    Wrap(spacing: 6, children: [
+                      FilterChip(
+                          label: const Text('Todos'),
+                          selected: ids.isEmpty,
+                          onSelected: (_) => cambiar(ids.clear)),
+                      for (final r in ritmos)
+                        FilterChip(
+                            label: Text(r.nombre),
+                            selected: ids.contains(r.id),
+                            onSelected: (si) => cambiar(() {
+                                  if (si) {
+                                    ids.add(r.id);
+                                  } else {
+                                    ids.remove(r.id);
+                                  }
+                                }))
+                    ]),
+                    const SizedBox(height: 16),
+                    AccionesDialogo(
+                        textoSecundario: 'Cancelar',
+                        onSecundario: () => Navigator.pop(ctx),
+                        textoPrimario: existente == null ? 'Agregar bloque' : 'Listo',
+                        onPrimario: nombre.isEmpty
+                            ? null
+                            : () => Navigator.pop(
+                                ctx,
+                                BloqueSetlist(
+                                    id: existente?.id ?? BloqueSetlist.nuevoId(),
+                                    nombre: nombre,
+                                    orden: existente?.orden ?? orden,
+                                    ritmoIds: ids.toList(),
+                                    color: existente?.color)))
+                  ])))));
 }
 
 Future<bool> modificarBloque(BuildContext context, BorradorSetlist datos, BloqueSetlist b,

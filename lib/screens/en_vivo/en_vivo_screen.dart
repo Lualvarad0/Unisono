@@ -29,12 +29,16 @@ import '../actividades/actividad_utils.dart';
 import '../actividades/componentes_setlist.dart';
 import 'vista_en_vivo_screen.dart';
 
+enum AccesoServicio { normal, iniciar, seguir }
+
 const _ambarFondoClaro = Color(0xFFFFF4E0), _ambarFondoOscuro = Color(0xFF33270F);
 const _ambarTextoClaro = Color(0xFF5A3A00), _ambarTextoOscuro = Color(0xFFF2B65A);
 
 /// La entrada mantiene las suscripciones mientras la ruta del lector está encima.
 class EnVivoScreen extends StatefulWidget {
-  const EnVivoScreen({super.key});
+  const EnVivoScreen({super.key, this.actividadId, this.acceso = AccesoServicio.normal});
+  final String? actividadId;
+  final AccesoServicio acceso;
   @override
   State<EnVivoScreen> createState() => _EnVivoScreenState();
 }
@@ -99,7 +103,9 @@ class _EnVivoScreenState extends State<EnVivoScreen> {
             final e = _local.ultimoEstado(a.id);
             if (e != null) s.recibir(e);
           }
-          s.actualizarActividades(lista);
+          // Desde Setlists la fecha elegida puede no ser la más próxima.
+          final id = widget.actividadId;
+          s.actualizarActividades(id == null ? lista : lista.where((a) => a.id == id).toList());
           if (mounted) setState(() => _cargando = false);
         }, onError: _fallo)
       ]);
@@ -135,12 +141,21 @@ class _EnVivoScreenState extends State<EnVivoScreen> {
           ? Center(child: Text(_error!))
           : _cargando
               ? const Center(child: CircularProgressIndicator())
-              : EntradaServicio(sesion: _sesion!, ritmos: _ritmos, pedirPermisos: _permisos));
+              : EntradaServicio(
+                  acceso: widget.acceso,
+                  sesion: _sesion!,
+                  ritmos: _ritmos,
+                  pedirPermisos: _permisos));
 }
 
 class EntradaServicio extends StatefulWidget {
   const EntradaServicio(
-      {super.key, required this.sesion, required this.ritmos, required this.pedirPermisos});
+      {super.key,
+      required this.sesion,
+      required this.ritmos,
+      required this.pedirPermisos,
+      this.acceso = AccesoServicio.normal});
+  final AccesoServicio acceso;
   final SesionEnVivo sesion;
   final List<Ritmo> ritmos;
   final VoidCallback pedirPermisos;
@@ -150,6 +165,7 @@ class EntradaServicio extends StatefulWidget {
 
 class _EntradaServicioState extends State<EntradaServicio> {
   bool _dentro = false;
+  bool _accesoProcesado = false;
   String? _ultima;
   Future<void> _entrar() async {
     final s = widget.sesion;
@@ -182,15 +198,32 @@ class _EntradaServicioState extends State<EntradaServicio> {
       builder: (context, _) {
         final s = widget.sesion, a = s.actividad;
         if (a == null) {
-          return const SafeArea(
-              child: Center(child: Text('Todavía no hay actividades cargadas.')));
+          return const SafeArea(child: Center(child: Text('Todavía no hay actividades cargadas.')));
         }
         if (s.incompatible) {
           return const SafeArea(
-              child: Center(child: Padding(padding: EdgeInsets.all(24), child: Text(avisoVersion))));
+              child:
+                  Center(child: Padding(padding: EdgeInsets.all(24), child: Text(avisoVersion))));
         }
         final lista = s.entradas;
         final listo = s.completo && s.pasos.isNotEmpty && (!s.activa || s.actual != null);
+        // Consume el acceso directo una vez. Volver del lector no debe
+        // reiniciar una transmisión que acaba de terminar.
+        if (!_accesoProcesado &&
+            widget.acceso != AccesoServicio.normal &&
+            listo &&
+            (s.activa || (widget.acceso == AccesoServicio.iniciar && s.dirige))) {
+          _accesoProcesado = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+            if (s.activa || (widget.acceso == AccesoServicio.iniciar && s.dirige)) {
+              _entrar();
+            } else {
+              setState(() {});
+            }
+          });
+          return const Center(child: CircularProgressIndicator());
+        }
         if (!_dentro &&
             listo &&
             s.activa &&
@@ -219,7 +252,10 @@ class _EntradaServicioState extends State<EntradaServicio> {
                 padding: const EdgeInsets.only(top: 210, left: 16, right: 16),
                 child: TarjetaFlotante(
                     child: _TarjetaEstado(
-                        s: s, listo: listo, pedirPermisos: widget.pedirPermisos, onEntrar: _entrar)))
+                        s: s,
+                        listo: listo,
+                        pedirPermisos: widget.pedirPermisos,
+                        onEntrar: _entrar)))
           ]),
           if (lista.isNotEmpty)
             Padding(
@@ -266,8 +302,7 @@ class _EncabezadoFranja extends StatelessWidget {
       Row(children: [
         const Expanded(
             child: Text('En vivo',
-                style:
-                    TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800))),
+                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800))),
         Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
@@ -442,14 +477,16 @@ class _Bloque extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(44, 0, 8, 8),
                       child: Text('${p.parteIndice! + 1} · ${p.titulo} · ${p.tono}',
                           style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))),
-              if (e.enganchadaConSiguiente && i + 1 < lista.length) _ConectorEnganchada(color: color)
+              if (e.enganchadaConSiguiente && i + 1 < lista.length)
+                _ConectorEnganchada(color: color)
             ]
         ]));
   }
 }
 
 class _FilaAlabanza extends StatelessWidget {
-  const _FilaAlabanza({required this.s, required this.e, required this.numero, required this.color});
+  const _FilaAlabanza(
+      {required this.s, required this.e, required this.numero, required this.color});
   final SesionEnVivo s;
   final SetlistEntry e;
   final int numero;
@@ -459,8 +496,9 @@ class _FilaAlabanza extends StatelessWidget {
     final c = Theme.of(context).colorScheme;
     final esTuTurno = e.cantanteId == s.yo.id;
     final titulo = s.canciones[e.cancionId]?.titulo ?? 'Por sincronizar';
-    final tono =
-        Acorde.parse(s.canciones[e.cancionId]?.tonoOriginal ?? '').transponer(e.tonoAsignado).toString();
+    final tono = Acorde.parse(s.canciones[e.cancionId]?.tonoOriginal ?? '')
+        .transponer(e.tonoAsignado)
+        .toString();
     return Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(children: [

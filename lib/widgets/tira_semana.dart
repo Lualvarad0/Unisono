@@ -58,7 +58,7 @@ class TiraSemana extends StatelessWidget {
         button: true,
         selected: actual,
         label:
-            '$nombre ${formatearFechaLarga(dia)}${actual ? ", hoy" : ""}${tiene ? ", con actividad" : ""}',
+            '$nombre ${formatearFechaConAnio(dia)}${actual ? ", hoy" : ""}${tiene ? ", con actividad" : ""}',
         child: Ink(
             decoration: BoxDecoration(
                 borderRadius: radio,

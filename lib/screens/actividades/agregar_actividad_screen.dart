@@ -1,3 +1,5 @@
+import '../../widgets/selector_cuando.dart';
+import 'entrada_sheet.dart';
 import '../../core/formato_fecha.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/bloque_setlist.dart';
@@ -21,13 +23,10 @@ import 'package:app_alabanzas/core/firestore/repositorio.dart';
 import 'package:app_alabanzas/models/actividad.dart';
 import 'package:app_alabanzas/models/cancion.dart';
 import 'package:app_alabanzas/models/miembro.dart';
-import 'package:app_alabanzas/models/setlist_entry.dart';
 import 'package:app_alabanzas/repositories/actividad_repository.dart';
 import 'package:app_alabanzas/screens/actividades/actividad_utils.dart';
 import 'package:app_alabanzas/screens/actividades/detalle_actividad_screen.dart';
-import 'package:app_alabanzas/widgets/acciones_dialogo.dart';
 import 'package:app_alabanzas/widgets/espera_con_aviso.dart';
-import 'package:app_alabanzas/widgets/selector_tonalidad.dart';
 
 /// Crea, edita o duplica una actividad en un borrador local.
 class AgregarActividadScreen extends StatefulWidget {
@@ -56,6 +55,7 @@ typedef _DatosFormulario = ({
   List<Cancion> canciones,
   List<Miembro> miembros,
   List<Ritmo> ritmos,
+  List<Actividad> historial,
   List<Actividad> anteriores,
   List<PlantillaSetlist> plantillas,
   Miembro? yo
@@ -94,7 +94,9 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
       context.read<Repositorio<PlantillaSetlist>>().fetchAll(),
       uid == null ? Future<Miembro?>.value() : context.read<MiembroRepository>().buscarPorUid(uid)
     ).wait;
-    final anteriores = historial.where((a) => a.fecha.isBefore(DateTime.now())).toList()
+    final anteriores = historial
+        .where((a) => a.id != widget.actividadExistente?.id && a.fecha.isBefore(DateTime.now()))
+        .toList()
       ..sort((a, b) => b.fecha.compareTo(a.fecha));
     final generos = [...ritmos]..sort((a, b) => a.nombre.compareTo(b.nombre));
     final opciones = [...plantillas]..sort((a, b) => a.nombre.compareTo(b.nombre));
@@ -102,6 +104,7 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
       canciones: canciones,
       miembros: miembros,
       ritmos: generos,
+      historial: historial,
       anteriores: anteriores,
       plantillas: opciones,
       yo: yo
@@ -138,19 +141,18 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
 
   void _dia(DateTime d) =>
       setState(() => _fecha = DateTime(d.year, d.month, d.day, _fecha.hour, _fecha.minute));
-  Future<void> _elegirFecha() async {
-    final dia = await showDatePicker(
-        context: context, initialDate: _fecha, firstDate: DateTime(1900), lastDate: DateTime(2200));
-    if (dia != null && mounted) _dia(dia);
-  }
-
-  Future<void> _elegirHora() async {
-    final hora =
-        await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_fecha));
-    if (hora != null && mounted) {
-      setState(() => _fecha = _fecha.copyWith(
-          hour: hora.hour, minute: hora.minute, second: 0, millisecond: 0, microsecond: 0));
-    }
+  Future<void> _cuando({bool hora = false}) async {
+    final datos = await _futuro;
+    if (!mounted) return;
+    final valor = await elegirCuando(context,
+        inicial: _fecha,
+        empezarEnHora: hora,
+        diasConActividad: {
+          for (final a in datos.historial)
+            if (a.id != widget.actividadExistente?.id) DateUtils.dateOnly(a.fecha)
+        },
+        horasFrecuentes: horasFrecuentes(datos.historial));
+    if (mounted && valor != null) setState(() => _fecha = valor);
   }
 
   Future<void> _cerrar() async {
@@ -201,8 +203,9 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
         showDragHandle: true,
         useSafeArea: true,
         isScrollControlled: true,
-        builder: (_) => BloquesSetlistSheet(
-            datos: _datos, ritmos: d.ritmos, plantillas: d.plantillas, plantilla: _plantilla));
+        builder: (_) => TemaSetlist(
+            child: BloquesSetlistSheet(
+                datos: _datos, ritmos: d.ritmos, plantillas: d.plantillas, plantilla: _plantilla)));
     if (resultado == null || !mounted) return;
     setState(() {
       _datos = resultado.datos;
@@ -229,17 +232,13 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
       await _nuevo(d);
       if (!mounted || _datos.bloques.isEmpty) return;
     }
-    final entrada = await showDialog<SetlistEntry>(
-        context: context,
-        builder: (_) =>
-            _DialogoEntradaSetlist(canciones: d.canciones, miembros: d.miembros, bloque: bloque));
-    if (!mounted || entrada == null) return;
-    final cancion = d.canciones.firstWhere((c) => c.id == entrada.cancionId);
-    final id = bloque?.id ?? bloqueSugerido(cancion, _datos.ordenados) ?? _datos.bloques.first.id;
-    setState(() =>
-        _datos.filas[id]!.add(entrada.copyWith(bloqueId: id, orden: _datos.filas[id]!.length)));
+    await _catalogo(d).abrir(context, _datos, () {
+      if (mounted) setState(() {});
+    }, bloque: bloque);
   }
 
+  CatalogoSetlist _catalogo(_DatosFormulario d) =>
+      CatalogoSetlist(d.canciones, d.miembros, d.ritmos, d.anteriores);
   Future<void> _eliminar(Miembro yo) async {
     if (await eliminarActividad(context, widget.actividadExistente!, yo) && mounted) {
       Navigator.pop(context, true);
@@ -247,7 +246,8 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<_DatosFormulario>(
+  Widget build(BuildContext context) => TemaSetlist(child: Builder(builder: _contenido));
+  Widget _contenido(BuildContext context) => FutureBuilder<_DatosFormulario>(
       future: _futuro,
       builder: (context, snap) {
         final d = snap.data;
@@ -328,12 +328,15 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
                                 onPressed: () => _bloques(d), child: const Text('Editar bloques'))
                           ]),
                           EditorBloques(
+                              anteriores: d.anteriores,
                               datos: _datos,
                               ritmos: d.ritmos,
                               canciones: d.canciones,
                               miembros: d.miembros,
                               agregar: (b) => _agregar(d, b),
-                              cambiar: () => setState(() {})),
+                              cambiar: () {
+                                if (mounted) setState(() {});
+                              }),
                           MarcoPunteado(
                               child: TextButton.icon(
                                   onPressed: () => _nuevo(d),
@@ -390,131 +393,14 @@ class _AgregarActividadScreenState extends State<AgregarActividadScreen> {
             ficha(hoy, 'Hoy · ${corto(hoy)} ${hoy.day}'),
             ficha(manana, 'Mañana · ${corto(manana)} ${manana.day}'),
             ficha(domingo, dia(domingo)),
-            ActionChip(label: const Text('Otra fecha…'), onPressed: _elegirFecha)
+            ActionChip(label: const Text('Otra fecha…'), onPressed: _cuando)
           ])),
       const SizedBox(height: 12),
       Row(spacing: 8, children: [
         campo('Fecha', '${dia(_fecha)} de ${meses[_fecha.month - 1].substring(0, 3)}.',
-            Icons.calendar_today_outlined, _elegirFecha),
-        campo('Hora', TimeOfDay.fromDateTime(_fecha).format(context), Icons.schedule, _elegirHora)
+            Icons.calendar_today_outlined, _cuando),
+        campo('Hora', formatearHora(_fecha), Icons.schedule, () => _cuando(hora: true))
       ])
     ]);
-  }
-}
-
-class _DialogoEntradaSetlist extends StatefulWidget {
-  const _DialogoEntradaSetlist({required this.canciones, required this.miembros, this.bloque});
-  final BloqueSetlist? bloque;
-
-  final List<Cancion> canciones;
-  final List<Miembro> miembros;
-
-  @override
-  State<_DialogoEntradaSetlist> createState() => _DialogoEntradaSetlistState();
-}
-
-class _DialogoEntradaSetlistState extends State<_DialogoEntradaSetlist> {
-  late final filtradas =
-      widget.canciones.where((c) => widget.bloque?.ritmoIds.contains(c.ritmoId) ?? false).toList();
-  late bool verTodo = filtradas.isEmpty;
-  late Cancion _cancion = verTodo ? widget.canciones.first : filtradas.first;
-  String _cantanteId = '';
-  int _tonoAsignado = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final tonoResultante = transponerTono(_cancion.tonoOriginal, _tonoAsignado);
-
-    return AlertDialog(
-      scrollable: true,
-      titlePadding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-      title: EncabezadoDialogo(
-          widget.bloque == null ? 'Agregar al setlist' : 'Agregar a ${widget.bloque!.nombre}'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.bloque?.ritmoIds.isNotEmpty ?? false)
-              FilterChip(
-                  label: const Text('Ver todo el repertorio'),
-                  selected: verTodo,
-                  onSelected: filtradas.isEmpty
-                      ? null
-                      : (v) => setState(() {
-                            verTodo = v;
-                            if (!v && !filtradas.contains(_cancion)) {
-                              _cancion = filtradas.first;
-                              _tonoAsignado = 0;
-                            }
-                          })),
-            DropdownButtonFormField<Cancion>(
-              isExpanded: true,
-              initialValue: _cancion,
-              decoration: const InputDecoration(labelText: 'Canción'),
-              items: [
-                for (final c in verTodo ? widget.canciones : filtradas)
-                  DropdownMenuItem(value: c, child: Text(c.titulo)),
-              ],
-              onChanged: (valor) => setState(() {
-                if (valor != null) {
-                  _cancion = valor;
-                  _tonoAsignado = 0;
-                }
-              }),
-            ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: _cantanteId,
-              decoration: const InputDecoration(labelText: 'Cantante (opcional)'),
-              items: [
-                const DropdownMenuItem(value: '', child: Text('Sin asignar')),
-                for (final m in widget.miembros)
-                  DropdownMenuItem(value: m.id, child: Text(m.nombre)),
-              ],
-              onChanged: (valor) => setState(() => _cantanteId = valor ?? ''),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              children: [
-                Text('Tono para este día', style: tema.textTheme.labelLarge),
-                SelectorTonalidad(
-                  tono: tonoResultante,
-                  onBajar: () => setState(() => _tonoAsignado--),
-                  onSubir: () => setState(() => _tonoAsignado++),
-                ),
-              ],
-            ),
-            if (_tonoAsignado != 0) ...[
-              const SizedBox(height: 4),
-              Text(
-                'Original ${_cancion.tonoOriginal}',
-                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        AccionesDialogo(
-          textoSecundario: 'Cancelar',
-          onSecundario: () => Navigator.of(context).pop(),
-          textoPrimario: 'Agregar',
-          onPrimario: () => Navigator.of(context).pop(
-            SetlistEntry(
-              cancionId: _cancion.id,
-              orden: 0,
-              cantanteId: _cantanteId,
-              tonoAsignado: _tonoAsignado,
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }

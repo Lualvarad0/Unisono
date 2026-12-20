@@ -33,7 +33,8 @@ part 'vista_medley.dart';
 /// los tres controles de lectura: tamaño de letra, ocultar acordes y
 /// auto-scroll.
 class DetalleAlabanzaScreen extends StatefulWidget {
-  const DetalleAlabanzaScreen({super.key, required this.cancionId});
+  const DetalleAlabanzaScreen({super.key, required this.cancionId, this.semitonosIniciales = 0});
+  final int semitonosIniciales;
 
   final String cancionId;
 
@@ -42,7 +43,7 @@ class DetalleAlabanzaScreen extends StatefulWidget {
 }
 
 class _DetalleAlabanzaScreenState extends State<DetalleAlabanzaScreen> {
-  int _semitonos = 0;
+  late int _semitonos = widget.semitonosIniciales;
   bool _soloLetra = false;
   bool _autoScroll = false;
   int _indiceActivo = 0;
