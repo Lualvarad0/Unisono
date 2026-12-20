@@ -103,8 +103,9 @@ class _HojaTonoState extends State<HojaTono> {
                                         ? tema.colorScheme.primaryContainer
                                         : null),
                                 onPressed: () {
-                                  if (modo != menor)
+                                  if (modo != menor) {
                                     setState(() => tono = relativo(tono));
+                                  }
                                 },
                                 child: Column(children: [
                                   Text(modo ? 'Menor' : 'Mayor'),

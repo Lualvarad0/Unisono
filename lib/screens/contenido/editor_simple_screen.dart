@@ -8,7 +8,8 @@ import '../../services/chordpro/acorde.dart';
 import '../../services/chordpro/paleta_acordes.dart';
 import '../../widgets/estilo/franja_ondas.dart';
 import '../../widgets/estilo/tarjeta_flotante.dart';
-import 'detalle_alabanza_screen.dart';
+import '../../widgets/linea_chordpro_widget.dart';
+import 'pegar_letra.dart';
 import 'controles_alabanza.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -206,6 +207,10 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
       if (parte == null) {
         _tono = cambio.tono;
       } else {
+        if (parte.tipo == TipoSeccion.otra) {
+          parte.tipo = TipoSeccion.verso;
+          parte.nombre = null;
+        }
         parte.tonoController.text = cambio.tono;
       }
     });
@@ -310,7 +315,12 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
                           child: const Text('Listo'))
                     ]));
         if (valor != null && mounted) {
-          setState(() => s.nombre = valor.isEmpty ? null : valor);
+          setState(() {
+            if (s.tipo == TipoSeccion.otra) {
+              s.tipo = TipoSeccion.verso;
+            }
+            s.nombre = valor.isEmpty ? null : valor;
+          });
         }
     }
   }
@@ -408,6 +418,47 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
         ]));
   }
 
+  bool musico = true;
+  Future<void> pegar() async {
+    final Pegado? resultado = await Navigator.push<Pegado>(
+        context,
+        MediaQuery.disableAnimationsOf(context)
+            ? PageRouteBuilder<Pegado>(
+                transitionDuration: Duration.zero,
+                reverseTransitionDuration: Duration.zero,
+                pageBuilder: (_, a, b) => PegarLetra(_tono))
+            : MaterialPageRoute<Pegado>(
+                fullscreenDialog: true, builder: (_) => PegarLetra(_tono)));
+    if (!mounted || resultado == null) return;
+    setState(() {
+      if (_secciones.last.vacia) {
+        _secciones.removeLast().dispose();
+      }
+      _secciones
+          .addAll(resultado.cancion.secciones.map(_SeccionEditable.desde));
+      _tono = resultado.tono ?? _tono;
+    });
+  }
+
+  Widget previa() => Column(children: [
+        Wrap(children: [
+          for (final m in [true, false])
+            ficha(m ? 'Músico' : 'Cantante', m == musico,
+                () => setState(() => musico = m))
+        ]),
+        Expanded(
+            child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: PreviaEditor(_construir(), musico: musico))),
+        Row(children: [
+          Expanded(
+              child: TextButton(
+                  onPressed: () => ir(1), child: const Text('← Acordes'))),
+          Expanded(
+              child: FilledButton(
+                  onPressed: _confirmar, child: const Text('Guardar letra')))
+        ])
+      ]);
   Widget _letra() {
     final etiquetas = _etiquetas();
     return SingleChildScrollView(
@@ -436,7 +487,8 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
             ]),
           Wrap(children: [
             TextButton(
-                onPressed: _agregarSeccion, child: const Text('+ Sección'))
+                onPressed: _agregarSeccion, child: const Text('+ Sección')),
+            TextButton(onPressed: pegar, child: const Text('Pegar canción'))
           ])
         ]));
   }
@@ -523,8 +575,7 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
                         child: switch (paso) {
                       0 => _letra(),
                       1 => _PasoAcordes(this),
-                      _ => SingleChildScrollView(
-                          child: vistaPreviaAlabanza(_construir()))
+                      _ => previa()
                     }),
                     if (paso == 0)
                       Padding(

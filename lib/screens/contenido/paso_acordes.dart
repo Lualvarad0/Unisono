@@ -125,11 +125,26 @@ class _PasoAcordesState extends State<_PasoAcordes> {
                       onPressed: () => Navigator.pop(ctx),
                       child: const Text('Cerrar'))
                 ]))));
-    if (mounted && destino != null)
+    if (mounted && destino != null) {
       setState(() {
         seleccionado = origen ?? AcordeEnLetra(destino, nota);
         p.linea.colocar(seleccionado!, destino);
       });
+    }
+  }
+
+  Widget fragmentos(_Objetivo p, List<AcordeEnLetra> notas) {
+    final trozo = LineaEditable(p.palabra);
+    for (final a in notas) {
+      trozo.acordes.add(AcordeEnLetra(a.indice - p.indice, a.acorde));
+    }
+    return LineaChordProWidget(
+        linea: trozo.construir(), tamanoLetra: 17, tamanoAcorde: 14);
+  }
+
+  String pista(_Objetivo p, AcordeEnLetra a) {
+    final resto = p.palabra.substring(a.indice - p.indice).characters;
+    return resto.take(resto.length > 3 ? 2 : 3).toString();
   }
 
   Widget objetivo(_Objetivo p, String nota) {
@@ -153,17 +168,20 @@ class _PasoAcordesState extends State<_PasoAcordes> {
                     width: 2, color: activa ? c.primary : Colors.transparent)),
             child: p.palabra.isEmpty && acordes.isEmpty
                 ? Column(mainAxisSize: MainAxisSize.min, children: [mas()])
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                        Text(acordes.map((a) => a.acorde).join(' · '),
-                            style: TextStyle(
-                                color: tinta,
-                                fontWeight: FontWeight.w800,
-                                height: 1.35)),
-                        Text(p.palabra, style: const TextStyle(fontSize: 17))
-                      ])));
+                : acordes.any((a) => a.indice != p.indice)
+                    ? fragmentos(p, acordes)
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                            Text(acordes.map((a) => a.acorde).join(' · '),
+                                style: TextStyle(
+                                    color: tinta,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.35)),
+                            Text(p.palabra,
+                                style: const TextStyle(fontSize: 17))
+                          ])));
   }
 
   Widget cuadros(_SeccionEditable s, LineaEditable l, String tono) {
@@ -237,12 +255,15 @@ class _PasoAcordesState extends State<_PasoAcordes> {
                       titulo: '¿Eliminar los compases?',
                       mensaje: 'Se quitarán todos los compases de esta línea.',
                       textoConfirmar: 'Eliminar',
-                      textoCancelar: 'Cancelar')) return;
-              if (mounted)
+                      textoCancelar: 'Cancelar')) {
+                return;
+              }
+              if (mounted) {
                 setState(() {
                   s.lineas.remove(l);
                   activar(null, null);
                 });
+              }
             },
             icon: const Icon(Icons.delete_outline))
       ])
@@ -268,6 +289,8 @@ class _PasoAcordesState extends State<_PasoAcordes> {
     final posicion = p == null ? -1 : todos.indexOf(p);
     final disponibles = p == null ? <AcordeEnLetra>[] : de(p);
     final usados = editor._usados(secciones);
+    final sugerencia =
+        usados.length >= 5 ? sugerirTono(usados, editor._tono) : null;
     final proximo = [...todos.skip(posicion + 1), ...todos.take(posicion + 1)]
         .where((q) => de(q).isEmpty)
         .firstOrNull;
@@ -279,6 +302,21 @@ class _PasoAcordesState extends State<_PasoAcordes> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (sugerencia != null &&
+                        secciones.every((s) => s.tonoController.text.isEmpty))
+                      TextButton(
+                          onPressed: () async {
+                            await editor._cambiar(sugerido: sugerencia);
+                            if (mounted) {
+                              setState(() {
+                                activar(null, null);
+                                elegido = null;
+                                claves.clear();
+                              });
+                            }
+                          },
+                          child: Text(
+                              '¿La canción está en $sugerencia? Revisar tono')),
                     for (final s in secciones)
                       TarjetaFlotante(
                           padding: const EdgeInsets.all(10),
@@ -286,6 +324,11 @@ class _PasoAcordesState extends State<_PasoAcordes> {
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                if (s.parte != null)
+                                  Text(s.parte!,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall),
                                 Text(etiquetas[s]!,
                                     style: Theme.of(context)
                                         .textTheme
@@ -322,7 +365,7 @@ class _PasoAcordesState extends State<_PasoAcordes> {
                   ]))),
       ConstrainedBox(
           constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * .43),
+              maxHeight: MediaQuery.sizeOf(context).height * .39),
           child: Material(
               elevation: 8,
               color: c.surface,
@@ -351,12 +394,13 @@ class _PasoAcordesState extends State<_PasoAcordes> {
                                             tono != editor._tono)
                                     ? parte
                                     : null);
-                            if (mounted)
+                            if (mounted) {
                               setState(() {
                                 activar(null, null);
                                 elegido = null;
                                 claves.clear();
                               });
+                            }
                           })
                     ]),
                     if (compas != null)
@@ -381,17 +425,18 @@ class _PasoAcordesState extends State<_PasoAcordes> {
                         for (final a in disponibles)
                           OutlinedButton(
                               style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(44, 44),
                                   side: BorderSide(
                                       color: a == seleccionado
                                           ? c.primary
                                           : c.outlineVariant,
                                       width: a == seleccionado ? 2 : 1)),
                               onPressed: () => setState(() => seleccionado = a),
-                              child: Text(
-                                  '${a.acorde} en «${p.palabra.substring(a.indice - p.indice).characters.take(3)}»')),
-                        TextButton(
-                            onPressed: () => lupa(p, nota),
-                            child: const Text('+ Acorde'))
+                              child: Text('${a.acorde} en «${pista(p, a)}»')),
+                        if (p.palabra.isNotEmpty)
+                          TextButton(
+                              onPressed: () => lupa(p, nota),
+                              child: const Text('+ Acorde'))
                       ]),
                     fila([
                       for (final a in paletaPara(tono: tono, usados: usados))
@@ -427,8 +472,9 @@ class _PasoAcordesState extends State<_PasoAcordes> {
                                 builder: (_) => OtroAcorde(compas?[ranura] ??
                                     seleccionado?.acorde ??
                                     nota));
-                            if (mounted && valor != null)
+                            if (mounted && valor != null) {
                               setState(() => poner(valor));
+                            }
                           },
                           child: const Text('Otro…')),
                       TextButton(

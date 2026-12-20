@@ -34,8 +34,9 @@ class LineaEditable {
     final linea = LineaEditable(l.soloLetra);
     var i = 0;
     for (final s in l.segmentos) {
-      if (s.acorde != null)
+      if (s.acorde != null) {
         linea.acordes.add(AcordeEnLetra(i, s.acorde!.toString()));
+      }
       i += s.letra.length;
     }
     return linea;
@@ -50,8 +51,9 @@ class LineaEditable {
       raw = raw.substring(0, rep.start);
     }
     raw = raw.trim();
-    if (raw.startsWith('(') && raw.endsWith(')'))
+    if (raw.startsWith('(') && raw.endsWith(')')) {
       raw = raw.substring(1, raw.length - 1).trim();
+    }
     final barras = raw.contains('|');
     final acorde = RegExp(r'\[([^\]]+)\]');
     for (final grupo in raw
@@ -59,8 +61,9 @@ class LineaEditable {
         .replaceFirst(RegExp(r'\|$'), '')
         .split('|')) {
       final notas = acorde.allMatches(grupo).map((m) => m[1]!).toList();
-      if (notas.isEmpty || grupo.replaceAll(acorde, '').trim().isNotEmpty)
+      if (notas.isEmpty || grupo.replaceAll(acorde, '').trim().isNotEmpty) {
         return null;
+      }
       if (barras) {
         if (notas.length > 3) return null;
         linea.compases.add(notas);
@@ -81,9 +84,10 @@ class LineaEditable {
   }
 
   LineaChordPro construir() {
-    if (soloAcordes)
+    if (soloAcordes) {
       return ChordProParser.parseLinea(
           _progresion == _normalizada ? _original! : _progresion);
+    }
     if (conCifrado) return ChordProParser.parseLinea(letra);
     final segmentos = <SegmentoChordPro>[];
     var inicio = 0;

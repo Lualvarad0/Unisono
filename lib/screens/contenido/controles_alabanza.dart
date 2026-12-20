@@ -6,9 +6,12 @@ Future<({String tono, bool transponer})?> elegirCambio(
     {String? sugerido, String? elegido}) async {
   final nuevo = elegido ?? await mostrarHojaTono(context, sugerido ?? actual);
   if (nuevo == null || nuevo == actual || !context.mounted) return null;
-  final mover = hayAcordes && actual.endsWith("m") == nuevo.endsWith("m")
+  final mover = hayAcordes && actual.endsWith('m') == nuevo.endsWith('m')
       ? await showModalBottomSheet<bool>(
           context: context,
+          sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+              ? AnimationStyle.noAnimation
+              : null,
           showDragHandle: true,
           builder: (ctx) => SafeArea(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [

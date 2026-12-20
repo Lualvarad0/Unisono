@@ -23,12 +23,6 @@ import 'package:app_alabanzas/services/chordpro/acorde.dart';
 
 part 'vista_medley.dart';
 
-/// Notas cromáticas en orden, para el selector de tonalidad — un mapeo
-/// chico y local a esta pantalla, no una regla de negocio del parser.
-const _escalaCromatica = [
-  'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B', //
-];
-
 /// Pantalla 8: letra + acordes de una canción, ya parseados por secciones,
 /// con las notas del equipo intercaladas donde corresponden y un selector
 /// de tonalidad que transporta en vivo (sin guardar nada hasta que se
@@ -528,10 +522,7 @@ class _Contenido extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final origenIndice = _escalaCromatica.indexOf(cancion.tonoOriginal);
-    final tonoActual = origenIndice == -1
-        ? cancion.tonoOriginal
-        : _escalaCromatica[(origenIndice + semitonos) % 12];
+    final tonoActual = Acorde.parse(cancion.tonoOriginal).transponer(semitonos).toString();
 
     final cancionChordPro = ChordProParser.parse(cancion.contenidoChordPro).transponer(semitonos);
     final etiquetasConNota = notas.map((n) => n.seccionEtiqueta).whereType<String>().toSet();

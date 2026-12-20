@@ -528,8 +528,9 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
                       for (final m in [false, true])
                         ficha(m ? 'Menor' : 'Mayor', _tono.endsWith('m') == m,
                             () {
-                          if (_tono.endsWith('m') != m)
+                          if (_tono.endsWith('m') != m) {
                             _tonoNuevo(relativo(_tono));
+                          }
                         }),
                       TextButton(
                           onPressed: () => _tonoNuevo(),

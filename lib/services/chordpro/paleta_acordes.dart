@@ -41,8 +41,9 @@ List<String> acordesDiatonicos(String tono) {
 
 List<String> acordesCercanos(String tono) {
   String g(int n) => _grado(tono, n);
-  if (tono.endsWith('m'))
+  if (tono.endsWith('m')) {
     return ['${g(7)}7', '${g(2)}7', g(10), g(5), '${g(0)}m7'];
+  }
   return [g(2), g(4), '${g(7)}7', '${g(5)}/${g(9)}', g(10)];
 }
 

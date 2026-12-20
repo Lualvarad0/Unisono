@@ -1,3 +1,4 @@
+import 'package:app_alabanzas/services/chordpro/acorde.dart';
 import 'package:app_alabanzas/models/actividad.dart';
 import 'package:app_alabanzas/models/bloque_setlist.dart';
 import 'package:app_alabanzas/models/cancion.dart';
@@ -5,10 +6,6 @@ import 'package:app_alabanzas/models/miembro.dart';
 import 'package:app_alabanzas/models/ritmo.dart';
 import 'package:app_alabanzas/models/setlist_entry.dart';
 import 'package:app_alabanzas/core/formato_fecha.dart';
-
-const escalaCromatica = [
-  'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B', //
-];
 
 /// "Domingo 10 de noviembre" — para tarjetas y encabezados de Actividad.
 /// No usa `intl` a propósito: mantiene el arranque de la app sin un paso
@@ -25,10 +22,7 @@ String formatearFechaActividad(DateTime fecha) {
 /// `DetalleAlabanzaScreen`, acá para el tono asignado a una entrada de
 /// setlist en vez de un transporte temporal en pantalla.
 String transponerTono(String tonoOriginal, int semitonos) {
-  final origen = escalaCromatica.indexOf(tonoOriginal);
-  if (origen == -1) return tonoOriginal;
-  final destino = ((origen + semitonos) % 12 + 12) % 12;
-  return escalaCromatica[destino];
+  return Acorde.parse(tonoOriginal).transponer(semitonos).toString();
 }
 
 String cantidadAlabanzas(int cantidad) => cantidad == 1 ? '1 alabanza' : '$cantidad alabanzas';
