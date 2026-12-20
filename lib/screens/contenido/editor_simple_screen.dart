@@ -11,6 +11,8 @@ import '../../widgets/estilo/tarjeta_flotante.dart';
 import 'detalle_alabanza_screen.dart';
 import 'controles_alabanza.dart';
 
+import '../../core/theme/app_theme.dart';
+part 'paso_acordes.dart';
 part 'seccion_editable.dart';
 
 const _nombreTipo = {
@@ -519,8 +521,7 @@ class _EditorSimpleScreenState extends State<EditorSimpleScreen> {
                     Expanded(
                         child: switch (paso) {
                       0 => _letra(),
-                      1 => SingleChildScrollView(
-                          child: vistaPreviaAlabanza(_construir())),
+                      1 => _PasoAcordes(this),
                       _ => SingleChildScrollView(
                           child: vistaPreviaAlabanza(_construir()))
                     }),
