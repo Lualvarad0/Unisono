@@ -147,12 +147,11 @@ class _PantallaCorreoEnviadoState extends State<_PantallaCorreoEnviado> {
   @override
   void initState() {
     super.initState();
-    _iniciarCuentaRegresiva();
+    _empezarTimer();
   }
 
-  void _iniciarCuentaRegresiva() {
+  void _empezarTimer() {
     _timer?.cancel();
-    setState(() => _segundosRestantes = _segundosEspera);
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       setState(() {
@@ -186,7 +185,8 @@ class _PantallaCorreoEnviadoState extends State<_PantallaCorreoEnviado> {
       await context.read<AutenticacionService>().recuperarContrasena(email: widget.correo);
       if (!mounted) return;
       mostrarToast(context, 'Te mandamos el correo de nuevo.', tipo: TipoToast.exito);
-      _iniciarCuentaRegresiva();
+      setState(() => _segundosRestantes = _segundosEspera);
+      _empezarTimer();
     } on AutenticacionExcepcion catch (e) {
       if (mounted) mostrarToast(context, e.mensaje, tipo: TipoToast.error);
     }
