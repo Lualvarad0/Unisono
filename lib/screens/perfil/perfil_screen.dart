@@ -1,12 +1,15 @@
 import 'package:app_alabanzas/widgets/toast_unisono.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import 'package:app_alabanzas/core/firestore/repositorio.dart';
 import 'package:app_alabanzas/core/theme/app_theme.dart';
+import 'package:app_alabanzas/models/equipo.dart';
 import 'package:app_alabanzas/models/miembro.dart';
 import 'package:app_alabanzas/services/autenticacion_service.dart';
+import 'package:app_alabanzas/services/conectividad_service.dart';
 import 'package:app_alabanzas/services/foto_perfil_service.dart';
 import 'package:app_alabanzas/services/preferencias_service.dart';
 import 'package:app_alabanzas/screens/equipo/equipo_screen.dart';
@@ -333,7 +336,7 @@ class _ContenidoState extends State<_Contenido> {
         // opción más" en vez de la única acción que termina la sesión.
         Center(
           child: TextButton.icon(
-            onPressed: () => context.read<AutenticacionService>().cerrarSesion(),
+            onPressed: () => _mostrarCerrarSesion(context),
             icon: Icon(Icons.logout, color: tema.colorScheme.error),
             label: Text(
               'Cerrar sesión',
@@ -342,6 +345,133 @@ class _ContenidoState extends State<_Contenido> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Hoja de confirmación antes de cerrar sesión de verdad — reemplaza la
+/// acción directa de antes. El color rojo del botón principal y el
+/// checkbox apagado por defecto son a propósito: cerrar sesión siempre
+/// se puede deshacer entrando de nuevo, pero borrar lo descargado no.
+Future<void> _mostrarCerrarSesion(BuildContext context) async {
+  final equipo = context.read<Equipo>().nombre;
+  final enLinea = context.read<ConectividadService>().watchEnLinea();
+  final autenticacion = context.read<AutenticacionService>();
+  final borrarDescargas = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (_) => _HojaCerrarSesion(equipo: equipo, enLinea: enLinea),
+  );
+  if (borrarDescargas == null) return;
+  await autenticacion.cerrarSesion();
+  if (borrarDescargas) {
+    try {
+      await FirebaseFirestore.instance.clearPersistence();
+    } catch (_) {
+      // Cerrar sesión ya ocurrió — lo importante. Si esto falla (por
+      // ejemplo porque algún listener de Firestore no terminó de
+      // cerrarse todavía), lo descargado simplemente queda donde estaba.
+    }
+  }
+}
+
+class _HojaCerrarSesion extends StatefulWidget {
+  const _HojaCerrarSesion({required this.equipo, required this.enLinea});
+
+  final String equipo;
+  final Stream<bool> enLinea;
+
+  @override
+  State<_HojaCerrarSesion> createState() => _HojaCerrarSesionState();
+}
+
+class _HojaCerrarSesionState extends State<_HojaCerrarSesion> {
+  bool _borrarDescargas = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final avisos = ColoresAviso.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: avisos.peligroSuave,
+              child: const Icon(Icons.logout, color: AppTheme.peligro),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              '¿Cerrar sesión?',
+              style: tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Dejarás de recibir los cambios de ${widget.equipo} en este '
+              'celular hasta que vuelvas a entrar.',
+              style: TextStyle(color: tema.colorScheme.onSurfaceVariant),
+            ),
+            StreamBuilder<bool>(
+              stream: widget.enLinea,
+              builder: (context, snapshot) {
+                if (snapshot.data != false) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: avisos.ambarSuave,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.wifi_off, size: 18, color: avisos.ambarTexto),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'No tienes conexión. Lo que cambiaste sin internet '
+                            'puede no haberse enviado todavía.',
+                            style: TextStyle(fontSize: 13, color: avisos.ambarTexto),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 6),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _borrarDescargas,
+              onChanged: (valor) => setState(() => _borrarDescargas = valor ?? false),
+              title: const Text('Borrar también las alabanzas descargadas'),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 52,
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFC9344F)),
+                onPressed: () => Navigator.of(context).pop(_borrarDescargas),
+                child: const Text('Cerrar sesión'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancelar'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

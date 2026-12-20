@@ -125,4 +125,35 @@ class PreferenciasService extends ChangeNotifier {
   Future<void> plegarNotas(String usuario, bool valor) async {
     await _prefs.setBool('notas_vivo_$usuario', valor);
   }
+
+  static const _claveCodigoInvitacionPendiente = 'acceso_codigo_invitacion_pendiente';
+  static const _claveIntencionCrearEquipo = 'acceso_intencion_crear_equipo';
+
+  /// Código de "Tengo una invitación" (`CodigoInvitacionScreen`) guardado
+  /// mientras quien lo recibió todavía no tiene cuenta — se usa para que
+  /// `ElegirEquipoScreen` abra sola en modo unirse, con el código puesto y
+  /// ya verificado, apenas esa cuenta entra por primera vez.
+  String? get codigoInvitacionPendiente => _prefs.getString(_claveCodigoInvitacionPendiente);
+
+  Future<void> guardarCodigoInvitacionPendiente(String codigo) async {
+    await _prefs.setString(_claveCodigoInvitacionPendiente, codigo);
+  }
+
+  Future<void> borrarCodigoInvitacionPendiente() async {
+    await _prefs.remove(_claveCodigoInvitacionPendiente);
+  }
+
+  /// Se marca al tocar "Crear equipo" en Bienvenida, antes de pasar por
+  /// Crear cuenta — así `ElegirEquipoScreen` sabe abrir directo en modo
+  /// crear una vez que esa cuenta queda lista, en vez de mostrar la
+  /// elección otra vez.
+  bool get intencionCrearEquipoPendiente => _prefs.getBool(_claveIntencionCrearEquipo) ?? false;
+
+  Future<void> marcarIntencionCrearEquipo() async {
+    await _prefs.setBool(_claveIntencionCrearEquipo, true);
+  }
+
+  Future<void> borrarIntencionCrearEquipo() async {
+    await _prefs.remove(_claveIntencionCrearEquipo);
+  }
 }

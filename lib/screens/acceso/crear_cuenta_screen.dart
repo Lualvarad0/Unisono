@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:app_alabanzas/core/theme/app_theme.dart';
+import 'package:app_alabanzas/screens/acceso/componentes_acceso.dart';
+import 'package:app_alabanzas/screens/acceso/login_correo_screen.dart';
 import 'package:app_alabanzas/services/autenticacion_service.dart';
-import 'package:app_alabanzas/screens/acceso/login_screen.dart';
-import 'package:app_alabanzas/widgets/campo_auth.dart';
-import 'package:app_alabanzas/widgets/logo_unisono.dart';
 
 class CrearCuentaScreen extends StatefulWidget {
   const CrearCuentaScreen({super.key});
@@ -98,117 +98,101 @@ class _CrearCuentaScreenState extends State<CrearCuentaScreen> {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Card(
-                elevation: 0,
-                color: tema.colorScheme.surfaceContainerLow,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
-                  side: BorderSide(color: tema.colorScheme.outlineVariant),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      children: [
-                        const LogoUnisono(tamano: 56),
-                        const SizedBox(height: 12),
-                        Text('Crear cuenta', style: tema.textTheme.titleLarge),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Con esto entras a la app — después eliges quién '
-                          'eres dentro del equipo.',
-                          textAlign: TextAlign.center,
-                          style: tema.textTheme.bodyMedium
-                              ?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 28),
-                        CampoAuth(
-                          controller: _emailController,
-                          hint: 'Correo',
-                          keyboardType: TextInputType.emailAddress,
-                          autofillHints: const [AutofillHints.email],
-                          textInputAction: TextInputAction.next,
-                          validator: (valor) => (valor == null || !valor.contains('@'))
-                              ? 'Ingresa un correo válido'
-                              : null,
-                        ),
-                        const SizedBox(height: 14),
-                        CampoAuth(
-                          controller: _contrasenaController,
-                          hint: 'Contraseña',
-                          esContrasena: true,
-                          autofillHints: const [AutofillHints.newPassword],
-                          textInputAction: TextInputAction.next,
-                          validator: _validarContrasenaFuerte,
-                          helperText: 'Mínimo 8 caracteres, con mayúscula, '
-                              'minúscula y número',
-                        ),
-                        const SizedBox(height: 14),
-                        CampoAuth(
-                          fieldKey: _confirmarFieldKey,
-                          controller: _confirmarController,
-                          hint: 'Confirmar contraseña',
-                          esContrasena: true,
-                          textInputAction: TextInputAction.done,
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                          validator: (valor) => valor != _contrasenaController.text
-                              ? 'Las contraseñas no coinciden'
-                              : null,
-                          onFieldSubmitted: (_) => _crearCuenta(),
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 14),
-                          Text(
-                            _error!,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: tema.colorScheme.error),
-                          ),
-                        ],
-                        const SizedBox(height: 22),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              shape: const StadiumBorder(),
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                            ),
-                            onPressed: _enviando ? null : _crearCuenta,
-                            child: _enviando
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.4,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text('Crear cuenta'),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pushReplacement(
-                            MaterialPageRoute(builder: (_) => const LoginScreen()),
-                          ),
-                          child: const Text('¿Ya tienes cuenta? Inicia sesión'),
-                        ),
-                      ],
-                    ),
-                  ),
+    return PantallaAcceso(
+      encabezado: const EncabezadoAcceso(
+        titulo: 'Crea tu cuenta',
+        subtitulo: 'Con esto entras a la app — después eliges tu equipo.',
+        icono: Icon(Icons.person_add_alt_1_outlined, color: Colors.white, size: 26),
+      ),
+      tarjeta: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CampoAccesoConIcono(
+              controller: _emailController,
+              hint: 'Correo',
+              icono: Icons.mail_outline,
+              enabled: !_enviando,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              textInputAction: TextInputAction.next,
+              validator: (valor) =>
+                  (valor == null || !valor.contains('@')) ? 'Ingresa un correo válido' : null,
+            ),
+            const SizedBox(height: 14),
+            CampoAccesoConIcono(
+              controller: _contrasenaController,
+              hint: 'Contraseña',
+              icono: Icons.lock_outline,
+              esContrasena: true,
+              enabled: !_enviando,
+              autofillHints: const [AutofillHints.newPassword],
+              textInputAction: TextInputAction.next,
+              validator: _validarContrasenaFuerte,
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 6, left: 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Mínimo 8 caracteres, con mayúscula, minúscula y número',
+                  style: TextStyle(fontSize: 12),
                 ),
               ),
             ),
-          ),
+            const SizedBox(height: 14),
+            CampoAccesoConIcono(
+              fieldKey: _confirmarFieldKey,
+              controller: _confirmarController,
+              hint: 'Confirmar contraseña',
+              icono: Icons.lock_outline,
+              esContrasena: true,
+              enabled: !_enviando,
+              textInputAction: TextInputAction.done,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: (valor) =>
+                  valor != _contrasenaController.text ? 'Las contraseñas no coinciden' : null,
+              onFieldSubmitted: (_) => _crearCuenta(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 14),
+              Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: tema.colorScheme.error)),
+            ],
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 56,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppTheme.radio),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF2F6FED).withValues(alpha: .32),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: FilledButton(
+                  onPressed: _enviando ? null : _crearCuenta,
+                  child: _enviando
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
+                        )
+                      : const Text('Crear cuenta'),
+                ),
+              ),
+            ),
+          ],
         ),
+      ),
+      pie: TextButton(
+        onPressed: _enviando
+            ? null
+            : () => Navigator.of(context).pushReplacement(rutaAcceso(const LoginCorreoScreen())),
+        child: const Text('¿Ya tienes cuenta? Inicia sesión'),
       ),
     );
   }
