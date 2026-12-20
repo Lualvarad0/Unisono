@@ -19,6 +19,9 @@ import 'package:app_alabanzas/services/chordpro/chordpro_parser.dart';
 import 'package:app_alabanzas/services/preferencias_service.dart';
 import 'package:app_alabanzas/widgets/linea_chordpro_widget.dart';
 import 'package:app_alabanzas/widgets/selector_tonalidad.dart';
+import 'package:app_alabanzas/services/chordpro/acorde.dart';
+
+part 'vista_medley.dart';
 
 /// Notas cromáticas en orden, para el selector de tonalidad — un mapeo
 /// chico y local a esta pantalla, no una regla de negocio del parser.
@@ -289,7 +292,9 @@ String _textoTransporte(int semitonos) {
 }
 
 class _BloqueTono extends StatelessWidget {
+  final bool medley;
   const _BloqueTono({
+    required this.medley,
     required this.tonoOriginal,
     required this.tonoActual,
     required this.semitonos,
@@ -320,23 +325,33 @@ class _BloqueTono extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Tono',
-                style: TextStyle(fontSize: 12, color: tema.colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'Original $tonoOriginal · ${_textoTransporte(semitonos)}',
-                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
+          if (medley)
+            Expanded(child: Text('Tono del medley', style: tema.textTheme.labelLarge))
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Tono',
+                  style: TextStyle(fontSize: 12, color: tema.colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Original $tonoOriginal · ${_textoTransporte(semitonos)}',
+                  style:
+                      tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
+                ),
+              ],
+            ),
           SelectorTonalidad(
-            tono: tonoActual,
+            tono: medley
+                ? (semitonos == 0
+                    ? '±0'
+                    : semitonos > 6
+                        ? '${semitonos - 12}'
+                        : '+$semitonos')
+                : tonoActual,
             onBajar: onBajarTono,
             onSubir: onSubirTono,
             tamanoBoton: 44,
@@ -520,9 +535,101 @@ class _Contenido extends StatelessWidget {
         : _escalaCromatica[(origenIndice + semitonos) % 12];
 
     final cancionChordPro = ChordProParser.parse(cancion.contenidoChordPro).transponer(semitonos);
-    final bloques = armarBloques(cancionChordPro);
     final etiquetasConNota = notas.map((n) => n.seccionEtiqueta).whereType<String>().toSet();
 
+    final partes = cancionChordPro.esMedley
+        ? armarPartesMedley(cancionChordPro,
+            tonoActual: Acorde.parse(cancion.tonoOriginal).transponer(semitonos).toString(),
+            soloLetra: soloLetra,
+            conNota: etiquetasConNota)
+        : <ParteMedleyVista>[];
+    final total = partes.where((p) => p.numero > 0).length;
+    final subtitulo = [
+      if (cancionChordPro.esMedley) 'Medley · $total ${total == 1 ? "canción" : "canciones"}',
+      if (nombreArtista != null && nombreArtista!.isNotEmpty) nombreArtista!,
+      if (nombreRitmo != null && nombreRitmo!.isNotEmpty) nombreRitmo!,
+      if (cancion.bpm != null) '${cancion.bpm} BPM',
+      if (cancion.compas != null) cancion.compas!,
+    ].join(' · ');
+
+    final inicio = <Widget>[
+      SliverAppBar(
+        pinned: true,
+        toolbarHeight: 64,
+        titleSpacing: 0,
+        // Flecha de volver explícita: con `titleSpacing: 0` y un título de
+        // dos líneas no hay que depender de que el AppBar la infiera.
+        leading: BackButton(
+          color: tema.colorScheme.onSurface,
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        title: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              cancion.titulo,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              // Inter (el `textTheme`), no el Poppins azul de
+              // `appBarTheme`: acá el título es el nombre de la canción,
+              // no un encabezado de pantalla, y tiene que leerse sobrio.
+              style: tema.textTheme.titleLarge?.copyWith(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.2,
+                color: tema.colorScheme.onSurface,
+              ),
+            ),
+            if (subtitulo.isNotEmpty)
+              Text(
+                subtitulo,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                // Estilo completo desde el `textTheme` (no un `TextStyle`
+                // suelto): si no, hereda el Poppins negrita que el AppBar
+                // le pone a su título por `DefaultTextStyle`.
+                style: tema.textTheme.bodyMedium?.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  color: tema.colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ),
+        actionsIconTheme: IconThemeData(color: tema.colorScheme.onSurfaceVariant),
+        actions: [
+          _AccionFavorita(cancionId: cancion.id),
+          IconButton(
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: 'Editar alabanza',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => AgregarAlabanzaScreen(cancionExistente: cancion),
+              ),
+            ),
+          ),
+        ],
+      ),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: _BloqueTono(
+            medley: cancionChordPro.esMedley,
+            tonoOriginal: cancion.tonoOriginal,
+            tonoActual: tonoActual,
+            semitonos: semitonos,
+            onBajarTono: onBajarTono,
+            onSubirTono: onSubirTono,
+          ),
+        ),
+      ),
+    ];
+    if (partes.isNotEmpty) {
+      return _VistaMedley(partes: partes, inicio: inicio, datos: this);
+    }
+    final bloques = armarBloques(cancionChordPro);
     final resultado = _armarContenidoBloques(
       bloques: bloques,
       tonoActual: tonoActual,
@@ -534,90 +641,10 @@ class _Contenido extends StatelessWidget {
       etiquetasConNota: etiquetasConNota,
       claveParaIndice: claveParaIndice,
     );
-
-    final subtitulo = [
-      if (cancionChordPro.esMedley)
-        'Medley · ${cancionChordPro.partes.length} ${cancionChordPro.partes.length == 1 ? "canción" : "canciones"}',
-      if (nombreArtista != null && nombreArtista!.isNotEmpty) nombreArtista!,
-      if (nombreRitmo != null && nombreRitmo!.isNotEmpty) nombreRitmo!,
-      if (cancion.bpm != null) '${cancion.bpm} BPM',
-      if (cancion.compas != null) cancion.compas!,
-    ].join(' · ');
-
     return CustomScrollView(
       controller: scrollController,
       slivers: [
-        SliverAppBar(
-          pinned: true,
-          toolbarHeight: 64,
-          titleSpacing: 0,
-          // Flecha de volver explícita: con `titleSpacing: 0` y un título de
-          // dos líneas no hay que depender de que el AppBar la infiera.
-          leading: BackButton(
-            color: tema.colorScheme.onSurface,
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-          title: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                cancion.titulo,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                // Inter (el `textTheme`), no el Poppins azul de
-                // `appBarTheme`: acá el título es el nombre de la canción,
-                // no un encabezado de pantalla, y tiene que leerse sobrio.
-                style: tema.textTheme.titleLarge?.copyWith(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.2,
-                  color: tema.colorScheme.onSurface,
-                ),
-              ),
-              if (subtitulo.isNotEmpty)
-                Text(
-                  subtitulo,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  // Estilo completo desde el `textTheme` (no un `TextStyle`
-                  // suelto): si no, hereda el Poppins negrita que el AppBar
-                  // le pone a su título por `DefaultTextStyle`.
-                  style: tema.textTheme.bodyMedium?.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                    color: tema.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-            ],
-          ),
-          actionsIconTheme: IconThemeData(color: tema.colorScheme.onSurfaceVariant),
-          actions: [
-            _AccionFavorita(cancionId: cancion.id),
-            IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              tooltip: 'Editar alabanza',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => AgregarAlabanzaScreen(cancionExistente: cancion),
-                ),
-              ),
-            ),
-          ],
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: _BloqueTono(
-              tonoOriginal: cancion.tonoOriginal,
-              tonoActual: tonoActual,
-              semitonos: semitonos,
-              onBajarTono: onBajarTono,
-              onSubirTono: onSubirTono,
-            ),
-          ),
-        ),
+        ...inicio,
         SliverPersistentHeader(
           pinned: true,
           delegate: _MapaPartesDelegate(
@@ -629,12 +656,7 @@ class _Contenido extends StatelessWidget {
         ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-          // Los destinos de un medley deben estar montados incluso fuera de pantalla.
-          sliver: cancionChordPro.esMedley
-              ? SliverToBoxAdapter(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch, children: resultado.widgets))
-              : SliverList.list(children: resultado.widgets),
+          sliver: SliverList.list(children: resultado.widgets),
         ),
       ],
     );
@@ -802,6 +824,7 @@ class _SeccionWidget extends StatelessWidget {
     required this.mostrarAcordes,
     required this.escala,
     required this.notas,
+    this.integrada = false,
   });
 
   final SeccionChordPro seccion;
@@ -811,19 +834,22 @@ class _SeccionWidget extends StatelessWidget {
   final bool mostrarAcordes;
   final double escala;
   final List<Nota> notas;
+  final bool integrada;
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final esOscuro = tema.brightness == Brightness.dark;
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: esOscuro ? tema.colorScheme.surfaceContainer : tema.colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tema.colorScheme.outlineVariant),
-      ),
+      margin: integrada ? null : const EdgeInsets.only(bottom: 12),
+      padding: integrada ? const EdgeInsets.only(bottom: 8) : const EdgeInsets.all(14),
+      decoration: integrada
+          ? null
+          : BoxDecoration(
+              color: esOscuro ? tema.colorScheme.surfaceContainer : tema.colorScheme.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: tema.colorScheme.outlineVariant),
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -835,18 +861,32 @@ class _SeccionWidget extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
                   children: [
-                    Text(
-                      seccion.etiqueta.toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1,
-                      ).copyWith(color: tema.colorScheme.onSurfaceVariant),
-                    ),
+                    if (integrada)
+                      Container(
+                        constraints: const BoxConstraints(minHeight: 22),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                            color: tema.colorScheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(6)),
+                        child: Text(seccion.etiqueta.toUpperCase(),
+                            style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: tema.colorScheme.onSurfaceVariant)),
+                      )
+                    else
+                      Text(
+                        seccion.etiqueta.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1,
+                        ).copyWith(color: tema.colorScheme.onSurfaceVariant),
+                      ),
                     // Solo aparece si esta parte puntual cambia de tono
                     // respecto al resto de la canción — popurrís/medleys.
                     // Ver doc de `SeccionChordPro.tonoBase`.
-                    if (seccion.tonoBase != null)
+                    if (!integrada && seccion.tonoBase != null)
                       Text(
                         'Tono ${seccion.tonoBase}',
                         style: tema.textTheme.labelMedium
@@ -856,7 +896,7 @@ class _SeccionWidget extends StatelessWidget {
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.note_add_outlined, size: 20),
+                icon: Icon(Icons.note_add_outlined, size: integrada ? 17 : 20),
                 tooltip: 'Agregar nota en esta sección',
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
@@ -971,7 +1011,9 @@ class _NotasEnTarjeta extends StatelessWidget {
 /// (`_BordePunteadoPainter`) para no agregar una dependencia nueva solo
 /// por esto.
 class _FilaRepeticion extends StatelessWidget {
-  const _FilaRepeticion({required this.seccion, required this.consecutivas});
+  const _FilaRepeticion(
+      {required this.seccion, required this.consecutivas, this.integrada = false});
+  final bool integrada;
 
   final SeccionChordPro seccion;
   final int? consecutivas;
@@ -980,6 +1022,11 @@ class _FilaRepeticion extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final texto = consecutivas != null ? 'repetir $consecutivas veces' : 'repetir';
+    if (integrada) {
+      return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text('↻ ${seccion.etiqueta} · $texto', style: tema.textTheme.bodySmall));
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: CustomPaint(

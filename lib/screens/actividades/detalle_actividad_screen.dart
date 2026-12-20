@@ -22,9 +22,8 @@ import '../../models/nota.dart';
 import '../../repositories/nota_repository.dart';
 import '../../repositories/actividad_repository.dart';
 import '../../services/chordpro/chordpro_parser.dart';
-import '../../services/sync_local/conexion_local_service.dart';
 import '../../widgets/toast_unisono.dart';
-import '../en_vivo/vista_en_vivo_screen.dart';
+import '../en_vivo/en_vivo_screen.dart';
 import 'borrador_setlist.dart';
 import 'componentes_setlist.dart';
 import 'entrada_sheet.dart';
@@ -117,29 +116,15 @@ class DetalleSetlist extends StatelessWidget {
     if (context.mounted) mostrarToast(context, 'Setlist copiado');
   }
 
-  Future<void> _vivo(BuildContext context) async {
-    final id = actividad.cancionActivaId ??
-        (esLider ? ordenPlano(actividad).firstOrNull?.cancionId : null);
-    if (id == null) return;
-    try {
-      if (esLider && !actividad.enVivo) {
-        final conexion = context.read<ConexionLocalService>();
-        await context.read<ActividadRepository>().iniciarServicio(actividad.id, id);
-        await conexion
-            .transmitir(EstadoEnVivoLocal(actividadId: actividad.id, cancionActivaId: id));
-      }
-      if (context.mounted) {
-        Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (_) =>
-                    VistaEnVivoScreen(actividadId: actividad.id, cancionId: id, esLider: esLider)));
-      }
-    } catch (_) {
-      if (context.mounted) {
-        mostrarToast(context, 'No se pudo abrir el servicio', tipo: TipoToast.error);
-      }
-    }
+  void _vivo(BuildContext context) {
+    if (!esLider && !actividad.enVivo) return;
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => EnVivoScreen(
+                  actividadId: actividad.id,
+                  acceso: actividad.enVivo ? AccesoServicio.seguir : AccesoServicio.iniciar,
+                )));
   }
 
   Future<void> _entrada(BuildContext context, SetlistEntry e, {bool quitar = false}) async {

@@ -134,3 +134,69 @@ List<Cancion> ordenarPorRecientes(List<Cancion> canciones) {
     });
   return [for (final (_, cancion) in indexadas) cancion];
 }
+
+/// Datos de navegación de una sección dentro de su canción.
+class ChipSeccionVista {
+  const ChipSeccionVista(this.etiqueta, this.conteo, this.indiceBloque);
+  final String etiqueta;
+  final int conteo;
+  final int indiceBloque;
+}
+
+/// Un tramo continuo del medley. El número cero identifica la introducción.
+class ParteMedleyVista {
+  const ParteMedleyVista(this.numero, this.titulo, this.tono, this.bloques, this.chips);
+  final int numero;
+  final String titulo;
+  final String tono;
+  final List<BloqueVista> bloques;
+  final List<ChipSeccionVista> chips;
+}
+
+SeccionChordPro seccionDeBloque(BloqueVista bloque) => switch (bloque) {
+      BloqueSeccion(:final seccion) => seccion,
+      BloqueSeccionVacia(:final seccion) => seccion,
+      BloqueRepeticion(:final seccion) => seccion,
+    };
+
+/// El tono general pertenece a Cancion, fuera del documento ChordPro.
+/// Las partes se agrupan por continuidad para distinguir A, B, A.
+List<ParteMedleyVista> armarPartesMedley(CancionChordPro cancionTranspuesta,
+    {String tonoActual = '', bool soloLetra = false, Set<String> conNota = const {}}) {
+  final partes = <ParteMedleyVista>[];
+  final todos = armarBloques(cancionTranspuesta);
+  var numero = 0;
+  for (var i = 0; i < todos.length;) {
+    final primera = seccionDeBloque(todos[i]);
+    final titulo = primera.parte;
+    final bloques = <BloqueVista>[];
+    final indices = <SeccionChordPro, int>{};
+    final chips = <ChipSeccionVista>[];
+    while (i < todos.length && seccionDeBloque(todos[i]).parte == titulo) {
+      final b = todos[i++];
+      final s = seccionDeBloque(b);
+      if (b is BloqueSeccionVacia && !conNota.contains(s.etiqueta)) continue;
+      if (b is BloqueSeccion && b.soloAcordes && soloLetra) continue;
+      if (b is BloqueRepeticion) {
+        final destino = indices[s];
+        if (destino == null) continue;
+        final chip = chips[destino];
+        chips[destino] = ChipSeccionVista(
+            chip.etiqueta, chip.conteo + (b.consecutivas ?? 2) - 1, chip.indiceBloque);
+      } else {
+        indices[s] = chips.length;
+        chips.add(ChipSeccionVista(s.etiqueta, 1, bloques.length));
+      }
+      bloques.add(b);
+    }
+    if (titulo == null && bloques.isEmpty) continue;
+    final intro = titulo == null && partes.isEmpty;
+    partes.add(ParteMedleyVista(
+        intro ? 0 : ++numero,
+        titulo ?? (intro ? 'Intro del medley' : 'Interludio'),
+        primera.tonoBase ?? tonoActual,
+        bloques,
+        chips));
+  }
+  return partes;
+}

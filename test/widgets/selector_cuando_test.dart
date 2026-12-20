@@ -7,8 +7,7 @@ import 'package:app_alabanzas/widgets/selector_cuando.dart';
 
 void main() {
   setUpAll(() async {
-    final raiz = Platform.environment['FLUTTER_ROOT']!;
-    final fuente = File('$raiz/bin/cache/artifacts/material_fonts/roboto-regular.ttf');
+    final fuente = File('test/fixtures/fonts/roboto-regular.ttf');
     await (FontLoader('Roboto')
           ..addFont(fuente.readAsBytes().then((bytes) => ByteData.sublistView(bytes))))
         .load();

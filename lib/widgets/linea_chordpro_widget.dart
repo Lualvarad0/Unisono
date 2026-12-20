@@ -21,6 +21,8 @@ class LineaChordProWidget extends StatelessWidget {
     required this.linea,
     this.mostrarAcordes = true,
     this.escala = 1.0,
+    this.tamanoLetra = 18,
+    this.tamanoAcorde = 15,
   });
 
   final LineaChordPro linea;
@@ -33,7 +35,7 @@ class LineaChordProWidget extends StatelessWidget {
   /// Multiplica el tamaño de letra y acorde — el control "A− A+" de la
   /// Vista de canción, guardado en `PreferenciasService`. 1.0 = tamaño
   /// base (letra 18px, acorde 15px).
-  final double escala;
+  final double escala, tamanoLetra, tamanoAcorde;
 
   static final RegExp _palabraConEspacios = RegExp(r'\S*\s*');
 
@@ -48,7 +50,7 @@ class LineaChordProWidget extends StatelessWidget {
     final estiloLetra = TextStyle(
       fontFamily: tema.textTheme.bodyLarge?.fontFamily,
       color: tema.colorScheme.onSurface,
-      fontSize: 18 * escala,
+      fontSize: tamanoLetra * escala,
       height: 26 / 18,
     );
 
@@ -64,7 +66,7 @@ class LineaChordProWidget extends StatelessWidget {
       fontFamily: tema.textTheme.bodyMedium?.fontFamily,
       color: AppTheme.colorAcorde(tema.brightness),
       fontWeight: FontWeight.w700,
-      fontSize: 15 * escala,
+      fontSize: tamanoAcorde * escala,
       height: 20 / 15,
     );
 
