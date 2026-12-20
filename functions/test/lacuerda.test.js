@@ -49,6 +49,15 @@ test("una página sin el bloque rtBody lanza un error legible", () => {
   );
 });
 
+test("canción con varias tonalidades: usa la página de comparación (r_head/rtBody)", () => {
+  const resultado = parseLacuerdaHtml(leerFixture("comparacion_tonos.shtml"));
+
+  assert.equal(resultado.titulo, "Canción de Prueba");
+  assert.equal(resultado.artista, "Grupo de Prueba");
+  assert.equal(resultado.tono, "Mim");
+  assert.match(resultado.contenidoChordPro, /\[Mim\]Vamos \[Sol\]cantando \[Do\]con gozo/);
+});
+
 test("un HTML vacío o no-string lanza en vez de reventar", () => {
   assert.throws(() => parseLacuerdaHtml(""), /no tiene el formato/);
   assert.throws(() => parseLacuerdaHtml(null), /no tiene el formato/);

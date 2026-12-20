@@ -86,6 +86,34 @@ function extraerCuerpoCrudo(html) {
   return bloque ? bloque[1] : null;
 }
 
+/**
+ * Cuando una canción tiene varias tonalidades, la URL "linda" (sin
+ * `-N.shtml`) no sirve la página de una tonalidad sino una
+ * comparación de todas juntas: el título y artista están en
+ * `<div id=r_head><H1>Título <br><A>Artista</A></H1>...`, y cada
+ * tonalidad trae su propia `<div class='rtBody'><pre>...</pre></div>`
+ * (mismo formato de `<A>acorde</A>` que `t_body`). Esta función y
+ * `extraerCuerpoCrudoComparacion` leen esa variante, usando siempre la
+ * primera tonalidad que aparece en el HTML (confirmado a mano contra
+ * https://acordes.lacuerda.net/new_wine/incomprensible_amor, que es
+ * -2.shtml). Esto reemplaza el soporte viejo de `r_head`/`rtBody` que
+ * mencionaba el comentario de archivo (ver arriba) — esta vez para
+ * páginas de varias tonalidades, no para el formato general.
+ */
+function extraerTituloArtistaComparacion(html) {
+  const bloque = html.match(/<div id=['"]?r_head['"]?>([\s\S]*?)<\/div>/i);
+  const h1 = bloque && bloque[1].match(/<h1>([\s\S]*?)<\/h1>/i);
+  if (!h1) return { titulo: "", artista: "" };
+  const [tituloCrudo, artistaCrudo] = h1[1].split(/<br\s*\/?>/i);
+  const limpiar = (fragmento) => decodificarEntidades(quitarEtiquetas(fragmento ?? "")).trim();
+  return { titulo: limpiar(tituloCrudo), artista: limpiar(artistaCrudo) };
+}
+
+function extraerCuerpoCrudoComparacion(html) {
+  const bloque = html.match(/<div class=['"]?rtBody['"]?>\s*<pre>([\s\S]*?)<\/pre>/i);
+  return bloque ? bloque[1] : null;
+}
+
 /** Cada ocurrencia de `<A>acorde</A>` dentro de una línea, en orden. */
 function extraerAcordes(linea) {
   const regex = /<A>([^<]*)<\/A>/g;
@@ -272,11 +300,14 @@ function convertirCuerpoAChordPro(cuerpoCrudo) {
  *   `index.js`).
  */
 function parseLacuerdaHtml(html) {
-  if (typeof html !== "string" || !/id=['"]?t_body['"]?/i.test(html)) {
+  const esSimple = typeof html === "string" && /id=['"]?t_body['"]?/i.test(html);
+  const esComparacion = typeof html === "string" && !esSimple &&
+    /id=['"]?r_head['"]?/i.test(html) && /class=['"]?rtBody['"]?/i.test(html);
+  if (!esSimple && !esComparacion) {
     throw new Error("Esa página no tiene el formato de una canción de lacuerda.net.");
   }
-  const { titulo, artista } = extraerTituloArtista(html);
-  const cuerpoCrudo = extraerCuerpoCrudo(html);
+  const { titulo, artista } = esSimple ? extraerTituloArtista(html) : extraerTituloArtistaComparacion(html);
+  const cuerpoCrudo = esSimple ? extraerCuerpoCrudo(html) : extraerCuerpoCrudoComparacion(html);
   if (!cuerpoCrudo) {
     throw new Error("No se encontró la letra y los acordes en esa página.");
   }
