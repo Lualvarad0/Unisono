@@ -9,15 +9,19 @@ import 'package:app_alabanzas/models/miembro.dart';
 import 'package:app_alabanzas/repositories/equipo_repository.dart';
 import 'package:app_alabanzas/repositories/miembro_repository.dart';
 import 'package:app_alabanzas/repositories/usuario_equipo_repository.dart';
+import 'package:app_alabanzas/screens/acceso/componentes_acceso.dart';
 import 'package:app_alabanzas/services/autenticacion_service.dart';
-import 'package:app_alabanzas/widgets/logo_unisono.dart';
+import 'package:app_alabanzas/services/preferencias_service.dart';
+import 'package:app_alabanzas/widgets/dialogo_unisono.dart';
 
 /// Primera vez que esta cuenta entra y todavía no está vinculada a
 /// ningún equipo (no existe `usuarioEquipo/{uid}`) — ver
 /// `ResolverEquipoScreen`, que es quien decide mostrar esto. Acá se
 /// elige entre armar un equipo nuevo (queda como líder) o sumarse a uno
 /// que ya existe con el código de 6 caracteres que comparte cualquier
-/// integrante desde "Mi equipo".
+/// integrante desde "Mi equipo" — o que ya trae alguien que llegó por
+/// "Tengo una invitación" (`CodigoInvitacionScreen`), caso en el que esta
+/// pantalla abre directo en modo unirse y se verifica sola.
 class ElegirEquipoScreen extends StatefulWidget {
   const ElegirEquipoScreen({super.key, required this.onListo});
 
@@ -32,84 +36,167 @@ class ElegirEquipoScreen extends StatefulWidget {
 enum _Modo { elegir, crear, unirse }
 
 class _ElegirEquipoScreenState extends State<ElegirEquipoScreen> {
-  _Modo _modo = _Modo.elegir;
+  late _Modo _modo;
+  String? _codigoPendiente;
+
+  @override
+  void initState() {
+    super.initState();
+    final preferencias = context.read<PreferenciasService>();
+    _codigoPendiente = preferencias.codigoInvitacionPendiente;
+    if (_codigoPendiente != null) {
+      _modo = _Modo.unirse;
+    } else if (preferencias.intencionCrearEquipoPendiente) {
+      _modo = _Modo.crear;
+    } else {
+      _modo = _Modo.elegir;
+    }
+  }
+
+  Future<void> _usarOtraCuenta() async {
+    final autenticacion = context.read<AutenticacionService>();
+    final correo = autenticacion.usuarioActual?.email ?? '';
+    final confirmado = await confirmar(
+      context,
+      titulo: '¿Usar otra cuenta?',
+      mensaje: 'Vas a salir de $correo.',
+      textoConfirmar: 'Usar otra cuenta',
+      icono: Icons.logout,
+    );
+    if (confirmado) {
+      await autenticacion.cerrarSesion();
+    }
+  }
+
+  void _irAModo(_Modo modo) => setState(() => _modo = modo);
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: _modo == _Modo.elegir
-          ? null
-          : AppBar(
-              leading: IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () => setState(() => _modo = _Modo.elegir),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (_modo == _Modo.elegir) {
+          _usarOtraCuenta();
+        } else {
+          _irAModo(_Modo.elegir);
+        }
+      },
+      child: switch (_modo) {
+        _Modo.elegir => _PantallaElegir(
+            onCrear: () => _irAModo(_Modo.crear),
+            onUnirse: () => _irAModo(_Modo.unirse),
+            onUsarOtraCuenta: _usarOtraCuenta,
+          ),
+        _Modo.crear => _FormularioCrear(
+            onListo: widget.onListo,
+            onVolver: () => _irAModo(_Modo.elegir),
+          ),
+        _Modo.unirse => _FormularioUnirse(
+            onListo: widget.onListo,
+            onVolver: () => _irAModo(_Modo.elegir),
+            codigoInicial: _codigoPendiente,
+          ),
+      },
+    );
+  }
+}
+
+class _PantallaElegir extends StatelessWidget {
+  const _PantallaElegir({
+    required this.onCrear,
+    required this.onUnirse,
+    required this.onUsarOtraCuenta,
+  });
+
+  final VoidCallback onCrear;
+  final VoidCallback onUnirse;
+  final VoidCallback onUsarOtraCuenta;
+
+  @override
+  Widget build(BuildContext context) {
+    final correo = context.watch<AutenticacionService>().usuarioActual?.email ?? '';
+    final tema = Theme.of(context);
+    return PantallaAcceso(
+      encabezado: EncabezadoAcceso(
+        titulo: '¿A qué equipo te unes?',
+        subtitulo: 'Tu cuenta ya está lista. Falta entrar a tu grupo de alabanza.',
+        icono: const Icon(Icons.church_outlined, color: Colors.white, size: 26),
+        onVolver: onUsarOtraCuenta,
+        accionDerecha: _PastillaCuenta(correo: correo),
+      ),
+      tarjeta: Column(
+        children: [
+          OpcionAcceso(
+            destacada: true,
+            icono: const Icon(Icons.vpn_key_outlined),
+            titulo: 'Tengo un código',
+            subtitulo: 'Para unirte a un equipo que ya existe',
+            onTap: onUnirse,
+          ),
+          const Divider(height: 1),
+          OpcionAcceso(
+            icono: const Icon(Icons.add_circle_outline),
+            titulo: 'Crear un equipo nuevo',
+            subtitulo: 'Quedas como líder',
+            onTap: onCrear,
+          ),
+        ],
+      ),
+      pie: Column(
+        children: [
+          Text(
+            '¿Entraste con la cuenta equivocada?',
+            style: TextStyle(fontSize: 13, color: tema.colorScheme.onSurfaceVariant),
+          ),
+          TextButton(onPressed: onUsarOtraCuenta, child: const Text('Usar otra cuenta')),
+        ],
+      ),
+    );
+  }
+}
+
+class _PastillaCuenta extends StatelessWidget {
+  const _PastillaCuenta({required this.correo});
+  final String correo;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 160),
+      child: Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .16),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: Colors.white.withValues(alpha: .3)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.person, size: 14, color: Colors.white),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                correo,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white),
               ),
             ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: switch (_modo) {
-            _Modo.elegir => _Eleccion(
-                onCrear: () => setState(() => _modo = _Modo.crear),
-                onUnirse: () => setState(() => _modo = _Modo.unirse),
-              ),
-            _Modo.crear => _FormularioCrear(onListo: widget.onListo),
-            _Modo.unirse => _FormularioUnirse(onListo: widget.onListo),
-          },
+          ],
         ),
       ),
     );
   }
 }
 
-class _Eleccion extends StatelessWidget {
-  const _Eleccion({required this.onCrear, required this.onUnirse});
-
-  final VoidCallback onCrear;
-  final VoidCallback onUnirse;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const LogoUnisono(tamano: 56),
-        const SizedBox(height: 20),
-        Text('¿Cómo arrancamos?', style: tema.textTheme.headlineSmall),
-        const SizedBox(height: 8),
-        Text(
-          'Si eres el primero de tu equipo en usar la app, arma un equipo '
-          'nuevo. Si tus compañeros ya la están usando, pedíles el código '
-          'y únete al de ellos.',
-          textAlign: TextAlign.center,
-          style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 28),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: onCrear,
-            child: const Text('Crear un equipo nuevo'),
-          ),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton(
-            onPressed: onUnirse,
-            child: const Text('Unirme con un código'),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _FormularioCrear extends StatefulWidget {
-  const _FormularioCrear({required this.onListo});
+  const _FormularioCrear({required this.onListo, required this.onVolver});
 
   final VoidCallback onListo;
+  final VoidCallback onVolver;
 
   @override
   State<_FormularioCrear> createState() => _FormularioCrearState();
@@ -171,30 +258,28 @@ class _FormularioCrearState extends State<_FormularioCrear> {
       return;
     }
     if (!mounted) return;
+    await context.read<PreferenciasService>().borrarIntencionCrearEquipo();
+    if (!mounted) return;
     widget.onListo();
   }
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
+    return PantallaAcceso(
+      encabezado: EncabezadoAcceso(
+        titulo: 'Crear equipo',
+        subtitulo: 'Vas a quedar como líder — invita al resto con el código que se genera acá.',
+        icono: const Icon(Icons.add_circle_outline, color: Colors.white, size: 26),
+        onVolver: widget.onVolver,
+      ),
+      tarjeta: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 40),
-          Text('Crear equipo', style: tema.textTheme.headlineSmall),
-          const SizedBox(height: 8),
-          Text(
-            'Vas a quedar como líder — después puedes invitar al resto '
-            'compartiéndoles el código que se genera acá.',
-            style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 24),
           TextField(
             focusNode: _nombreEquipoController.foco,
             controller: _nombreEquipoController,
             autofocus: true,
+            enabled: !_creando,
             decoration: _nombreEquipoController.decorar(const InputDecoration(
               labelText: 'Nombre del equipo',
               hintText: 'Ej. Alabanza Iglesia Central',
@@ -204,18 +289,19 @@ class _FormularioCrearState extends State<_FormularioCrear> {
           TextField(
             focusNode: _tuNombreController.foco,
             controller: _tuNombreController,
+            enabled: !_creando,
             decoration: _tuNombreController.decorar(const InputDecoration(labelText: 'Tu nombre')),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 22),
           SizedBox(
-            width: double.infinity,
+            height: 56,
             child: FilledButton(
               onPressed: _creando ? null : _crear,
               child: _creando
                   ? const SizedBox(
                       width: 22,
                       height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.4),
+                      child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
                     )
                   : const Text('Crear equipo'),
             ),
@@ -227,9 +313,15 @@ class _FormularioCrearState extends State<_FormularioCrear> {
 }
 
 class _FormularioUnirse extends StatefulWidget {
-  const _FormularioUnirse({required this.onListo});
+  const _FormularioUnirse({
+    required this.onListo,
+    required this.onVolver,
+    this.codigoInicial,
+  });
 
   final VoidCallback onListo;
+  final VoidCallback onVolver;
+  final String? codigoInicial;
 
   @override
   State<_FormularioUnirse> createState() => _FormularioUnirseState();
@@ -245,7 +337,25 @@ class _FormularioUnirseState extends State<_FormularioUnirse> {
   List<Miembro> _sinReclamar = const [];
 
   @override
+  void initState() {
+    super.initState();
+    final codigoInicial = widget.codigoInicial;
+    if (codigoInicial != null) {
+      _codigoController.text = codigoInicial;
+      _verificarCodigo();
+    }
+    _codigoController.addListener(_borrarPendienteSiCambia);
+  }
+
+  void _borrarPendienteSiCambia() {
+    if (widget.codigoInicial != null && _codigoController.text.trim() != widget.codigoInicial) {
+      context.read<PreferenciasService>().borrarCodigoInvitacionPendiente();
+    }
+  }
+
+  @override
   void dispose() {
+    _codigoController.removeListener(_borrarPendienteSiCambia);
     _codigoController.dispose();
     _tuNombreController.dispose();
     super.dispose();
@@ -288,19 +398,25 @@ class _FormularioUnirseState extends State<_FormularioUnirse> {
     });
   }
 
+  Future<void> _vincularYListo({required String equipoId, required String miembroId}) async {
+    final uid = context.read<AutenticacionService>().usuarioActual!.uid;
+    await context.read<UsuarioEquipoRepository>().vincular(
+          uid: uid,
+          equipoId: equipoId,
+          miembroId: miembroId,
+        );
+    if (!mounted) return;
+    await context.read<PreferenciasService>().borrarCodigoInvitacionPendiente();
+    if (!mounted) return;
+    widget.onListo();
+  }
+
   Future<void> _elegir(Miembro miembro) async {
     setState(() => _confirmando = true);
     final uid = context.read<AutenticacionService>().usuarioActual!.uid;
-    final usuarioEquipoRepositorio = context.read<UsuarioEquipoRepository>();
     await MiembroRepository(equipoId: _equipo!.id)
         .actualizar(miembro.id, miembro.copyWith(uid: uid));
-    await usuarioEquipoRepositorio.vincular(
-      uid: uid,
-      equipoId: _equipo!.id,
-      miembroId: miembro.id,
-    );
-    if (!mounted) return;
-    widget.onListo();
+    await _vincularYListo(equipoId: _equipo!.id, miembroId: miembro.id);
   }
 
   Future<void> _confirmarNuevo() async {
@@ -311,43 +427,35 @@ class _FormularioUnirseState extends State<_FormularioUnirse> {
     }
     setState(() => _confirmando = true);
     final uid = context.read<AutenticacionService>().usuarioActual!.uid;
-    final usuarioEquipoRepositorio = context.read<UsuarioEquipoRepository>();
     final miembroId = await MiembroRepository(equipoId: _equipo!.id).crear(
       Miembro(id: '', nombre: nombre, roles: const [RolMiembro.musico], uid: uid),
     );
-    await usuarioEquipoRepositorio.vincular(
-      uid: uid,
-      equipoId: _equipo!.id,
-      miembroId: miembroId,
-    );
-    if (!mounted) return;
-    widget.onListo();
+    await _vincularYListo(equipoId: _equipo!.id, miembroId: miembroId);
   }
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
     final equipo = _equipo;
+    final encabezado = EncabezadoAcceso(
+      titulo: equipo == null ? 'Unirme a un equipo' : equipo.nombre,
+      subtitulo: equipo == null
+          ? 'Pide el código de 6 caracteres — está en "Mi equipo".'
+          : 'Elige quién eres dentro de este equipo.',
+      icono: const Icon(Icons.groups_outlined, color: Colors.white, size: 26),
+      onVolver: widget.onVolver,
+    );
 
     if (equipo == null) {
-      return SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
+      return PantallaAcceso(
+        encabezado: encabezado,
+        tarjeta: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 40),
-            Text('Unirme a un equipo', style: tema.textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            Text(
-              'Pedile a alguien del equipo el código de 6 caracteres — lo '
-              'encuentra en "Mi equipo".',
-              style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 24),
             TextField(
               focusNode: _codigoController.foco,
               controller: _codigoController,
-              autofocus: true,
+              autofocus: widget.codigoInicial == null,
+              enabled: !_verificando,
               textCapitalization: TextCapitalization.characters,
               decoration: _codigoController.decorar(const InputDecoration(
                 labelText: 'Código del equipo',
@@ -355,16 +463,16 @@ class _FormularioUnirseState extends State<_FormularioUnirse> {
               )),
               onSubmitted: (_) => _verificarCodigo(),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
             SizedBox(
-              width: double.infinity,
+              height: 56,
               child: FilledButton(
                 onPressed: _verificando ? null : _verificarCodigo,
                 child: _verificando
                     ? const SizedBox(
                         width: 22,
                         height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.4),
+                        child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
                       )
                     : const Text('Continuar'),
               ),
@@ -374,63 +482,64 @@ class _FormularioUnirseState extends State<_FormularioUnirse> {
       );
     }
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 40),
-          Text(equipo.nombre, style: tema.textTheme.headlineSmall),
-          const SizedBox(height: 20),
-          if (!_soyNuevo) ...[
-            Text('Elige tu nombre en la lista.', style: tema.textTheme.bodyLarge),
-            const SizedBox(height: 12),
-            for (final miembro in _sinReclamar)
-              Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                child: ListTile(
-                  title: Text(miembro.nombre),
-                  subtitle: Text(miembro.roles.map((r) => r.nombreVisible).join(' · ')),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _confirmando ? null : () => _elegir(miembro),
+    return PantallaAcceso(
+      encabezado: encabezado,
+      tarjeta: !_soyNuevo
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Elige tu nombre en la lista.'),
+                const SizedBox(height: 12),
+                for (final miembro in _sinReclamar)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: ListTile(
+                      title: Text(miembro.nombre),
+                      subtitle: Text(miembro.roles.map((r) => r.nombreVisible).join(' · ')),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _confirmando ? null : () => _elegir(miembro),
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                OutlinedButton(
+                  onPressed: () => setState(() => _soyNuevo = true),
+                  child: const Text('No me encuentro en la lista'),
                 ),
-              ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () => setState(() => _soyNuevo = true),
-              child: const Text('No me encuentro en la lista'),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('¿Cómo te llamas?'),
+                const SizedBox(height: 12),
+                TextField(
+                  focusNode: _tuNombreController.foco,
+                  controller: _tuNombreController,
+                  autofocus: true,
+                  decoration:
+                      _tuNombreController.decorar(const InputDecoration(labelText: 'Tu nombre')),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 56,
+                  child: FilledButton(
+                    onPressed: _confirmando ? null : _confirmarNuevo,
+                    child: _confirmando
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
+                          )
+                        : const Text('Sumarme al equipo'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => setState(() => _soyNuevo = false),
+                  child: const Text('Volver a la lista'),
+                ),
+              ],
             ),
-          ] else ...[
-            Text('¿Cómo te llamas?', style: tema.textTheme.bodyLarge),
-            const SizedBox(height: 12),
-            TextField(
-              focusNode: _tuNombreController.foco,
-              controller: _tuNombreController,
-              autofocus: true,
-              decoration:
-                  _tuNombreController.decorar(const InputDecoration(labelText: 'Tu nombre')),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: _confirmando ? null : _confirmarNuevo,
-                child: _confirmando
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.4),
-                      )
-                    : const Text('Sumarme al equipo'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: () => setState(() => _soyNuevo = false),
-              child: const Text('Volver a la lista'),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }
