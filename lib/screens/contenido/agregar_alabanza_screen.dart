@@ -202,7 +202,14 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
   Future<void> _elegirTono() async {
     final elegido = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => DetectarTonalidadScreen(tonoSugerido: _tono),
+        builder: (_) => DetectarTonalidadScreen(
+            tonoSugerido: detectarTono(ChordProParser.parse(_contenidoChordPro)
+                    .secciones
+                    .expand((s) => s.lineas)
+                    .expand((l) => l.segmentos)
+                    .where((s) => s.acorde != null)
+                    .map((s) => s.acorde.toString())) ??
+                _tono),
       ),
     );
     if (mounted && elegido != null) await _tonoNuevo(elegido);
@@ -486,7 +493,7 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
                             opcion(
                                 ModoAlta.chordPro,
                                 Icons.description_outlined,
-                                'Pegar ChordPro',
+                                'Editor avanzado',
                                 'Archivo .cho'),
                             const SizedBox(width: 6),
                             opcion(ModoAlta.cero, Icons.edit_outlined,
@@ -510,6 +517,26 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
                     TextField(
                         controller: _artistaController,
                         decoration: caja('Ej. Miel San Marcos')),
+                    etiqueta('Música'),
+                    Text(
+                        '${nombreTono(_tono)}${_tono.endsWith("m") ? " · relativo de ${relativo(_tono)}" : ""}'),
+                    Wrap(children: [
+                      for (final m in [false, true])
+                        ficha(m ? 'Menor' : 'Mayor', _tono.endsWith('m') == m,
+                            () {
+                          if (_tono.endsWith('m') != m)
+                            _tonoNuevo(relativo(_tono));
+                        }),
+                      TextButton(
+                          onPressed: () => _tonoNuevo(),
+                          child: const Text('Ver todos'))
+                    ]),
+                    Wrap(children: [
+                      for (final t in (_tono.endsWith('m')
+                          ? ['Am', 'Em', 'Dm', 'Bm', 'F#m']
+                          : ['C', 'G', 'D', 'A', 'F']))
+                        ficha(t, t == _tono, () => _tonoNuevo(t))
+                    ]),
                     Row(children: [
                       dato(
                           'Tono',
@@ -617,7 +644,7 @@ class _AgregarAlabanzaScreenState extends State<AgregarAlabanzaScreen> {
                     if (_editando)
                       TextButton(
                           onPressed: _abrirEditorChordPro,
-                          child: const Text('Editar ChordPro'))
+                          child: const Text('Editor avanzado'))
                   ])),
               Padding(
                   padding: const EdgeInsets.all(12),

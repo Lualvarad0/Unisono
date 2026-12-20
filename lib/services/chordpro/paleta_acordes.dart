@@ -41,6 +41,8 @@ List<String> acordesDiatonicos(String tono) {
 
 List<String> acordesCercanos(String tono) {
   String g(int n) => _grado(tono, n);
+  if (tono.endsWith('m'))
+    return ['${g(7)}7', '${g(2)}7', g(10), g(5), '${g(0)}m7'];
   return [g(2), g(4), '${g(7)}7', '${g(5)}/${g(9)}', g(10)];
 }
 
@@ -75,36 +77,62 @@ String cambiarTono(String contenido, String origen, String destino,
   });
 }
 
-/// Compara cobertura y usa la primera fundamental para desempatar relativos.
-String? sugerirTono(List<String> usados, String actual) {
-  final notas = usados
-      .map(Acorde.parse)
-      .where((a) => a.reconocido)
-      .map((a) =>
-          '${indiceTono(a.nota)}${a.sufijo.startsWith('m') && !a.sufijo.startsWith('maj') ? 'm' : ''}')
-      .toList();
-  if (notas.length < 7) return null;
-  int puntos(String t) {
-    final escala = acordesDiatonicos(t)
-        .map((a) => '${indiceTono(a)}${a.endsWith('m') ? 'm' : ''}')
-        .toSet();
-    return notas.where(escala.contains).length;
-  }
+const menores = [
+  'Cm',
+  'C#m',
+  'Dm',
+  'Ebm',
+  'Em',
+  'Fm',
+  'F#m',
+  'Gm',
+  'G#m',
+  'Am',
+  'Bbm',
+  'Bm'
+];
+String relativo(String t) => t.endsWith('m')
+    ? tonos[(indiceTono(t) + 3) % 12]
+    : menores[(indiceTono(t) + 9) % 12];
+String nombreTono(String t) {
+  final nota = Acorde.parse(t).nota;
+  if (nota.isEmpty) return t;
+  const nombres = {
+    'A': 'La',
+    'B': 'Si',
+    'C': 'Do',
+    'D': 'Re',
+    'E': 'Mi',
+    'F': 'Fa',
+    'G': 'Sol'
+  };
+  return '${nombres[nota[0]]}${nota.substring(1)} ${t.endsWith("m") ? "menor" : "mayor"}';
+}
 
-  final base = puntos(actual);
-  final opciones = [
-    for (final t in tonos) ...[t, '${t}m']
-  ];
-  final primero = Acorde.parse(usados.first);
-  opciones.insert(0, primero.nota + (primero.sufijo == 'm' ? 'm' : ''));
-  var mejor = base + 1;
-  String? resultado;
-  for (final t in opciones) {
-    final valor = puntos(t);
-    if (valor > mejor && valor >= notas.length * .75) {
-      mejor = valor;
-      resultado = t;
+String? detectarTono(Iterable<String> usados) {
+  String clave(Acorde a) =>
+      '${indiceTono(a.nota)}${a.sufijo.startsWith("m") && !a.sufijo.startsWith("maj") ? "m" : ""}';
+  final notas =
+      usados.map(Acorde.parse).where((a) => a.reconocido).map(clave).toList();
+  if (notas.length < 3) return null;
+  var mejor = 0;
+  String? tono;
+  for (final t in [...tonos, ...menores]) {
+    final escala = acordesDiatonicos(t).map(Acorde.parse).map(clave).toSet();
+    final n = notas.where(escala.contains).length;
+    if (n < notas.length * .75) continue;
+    final raiz = clave(Acorde.parse(t));
+    final peso =
+        n * 4 + (notas.first == raiz ? 2 : 0) + (notas.last == raiz ? 1 : 0);
+    if (peso > mejor) {
+      mejor = peso;
+      tono = t;
     }
   }
-  return resultado;
+  return tono;
+}
+
+String? sugerirTono(List<String> usados, String actual) {
+  final t = detectarTono(usados);
+  return t == actual ? null : t;
 }
