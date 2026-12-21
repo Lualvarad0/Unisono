@@ -37,8 +37,9 @@ class EquipoScreen extends StatelessWidget {
           return StreamBuilder<List<Miembro>>(
               stream: context.read<Repositorio<Miembro>>().watchAll(),
               builder: (context, snapshot) {
-                if (!snapshot.hasData)
+                if (!snapshot.hasData) {
                   return const PaginaPerfil('Mi equipo', [EsperaConAviso()]);
+                }
                 final integrantes = [...snapshot.data!]
                   ..sort((a, b) => a.nombre.compareTo(b.nombre));
                 final equipo = context.watch<Equipo>();
@@ -121,8 +122,9 @@ class _Composicion extends StatelessWidget {
     };
     for (final m in integrantes) {
       final nombre = m.instrumento?.trim();
-      if (nombre != null && nombre.isNotEmpty)
+      if (nombre != null && nombre.isNotEmpty) {
         cantidades[nombre] = (cantidades[nombre] ?? 0) + 1;
+      }
     }
     final faltan = cantidades.keys.where((k) => cantidades[k] == 0).toList();
     return Column(

@@ -83,31 +83,45 @@ class ResumenPerfil extends StatelessWidget {
               Expanded(
                   child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Column(children: [
-                        if (m != null) ...[
-                          _Pulso(m),
-                          Text(m.nombreCompleto, style: titulo)
-                        ],
-                        Text(equipo,
-                            style: const TextStyle(
-                                color: Color(0xffe3ebff), fontSize: 14)),
-                        const SizedBox(height: 9),
-                        Row(spacing: 6, children: [
-                          for (final t in [
-                            if (m?.roles.contains(RolMiembro.lider) == true)
-                              '★ Líder',
-                            if (m?.instrumento?.isNotEmpty == true)
-                              m!.instrumento!,
-                            if (m?.nivelInstrumento != null)
-                              m!.nivelInstrumento!.nombreVisible
-                          ])
-                            pastilla(Text(t,
+                      child: SizedBox(
+                          width: MediaQuery.sizeOf(context).width - 40,
+                          child: Column(children: [
+                            if (m != null) ...[
+                              _Pulso(m),
+                              Text(m.nombreCompleto,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: titulo)
+                            ],
+                            Text(equipo,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13)))
-                        ])
-                      ]))),
+                                    color: Color(0xffe3ebff), fontSize: 14)),
+                            const SizedBox(height: 9),
+                            Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  for (final t in [
+                                    if (m?.roles.contains(RolMiembro.lider) ==
+                                        true)
+                                      '★ Líder',
+                                    if (m?.instrumento?.isNotEmpty == true)
+                                      m!.instrumento!,
+                                    if (m?.nivelInstrumento != null)
+                                      m!.nivelInstrumento!.nombreVisible
+                                  ])
+                                    pastilla(Text(t,
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13)))
+                                ])
+                          ])))),
               const SizedBox(height: 42)
             ])),
         if (cifras.isNotEmpty)
@@ -229,7 +243,7 @@ class _Servicio extends StatelessWidget {
                     ? [const Color(0xff182948), c.surfaceContainer]
                     : const [Color(0xffeaf0fd), Color(0xfff6f9ff)])),
         child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 8,
             children: [
               Wrap(

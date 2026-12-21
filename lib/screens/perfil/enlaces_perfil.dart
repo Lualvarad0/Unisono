@@ -35,8 +35,9 @@ Future<void> abrirEnlace(BuildContext context, Uri enlace) async {
   } on PlatformException catch (_) {
     /* Mostrar aviso también si Android rechaza el enlace. */
   }
-  if (context.mounted)
+  if (context.mounted) {
     mostrarToast(context, 'No se pudo abrir el enlace', tipo: TipoToast.error);
+  }
 }
 
 Future<void> compartir(BuildContext context) async {

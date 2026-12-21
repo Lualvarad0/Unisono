@@ -35,18 +35,20 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
     final repo = context.read<MiembroRepository>();
     try {
       final actual = await repo.fetchById(m.id);
-      if (actual == null || actual.uid != m.uid)
+      if (actual == null || actual.uid != m.uid) {
         throw StateError('El perfil cambió');
+      }
       if (!mounted) return;
       final nuevo = await cambio(actual);
       if (nuevo == null) return;
       await repo.actualizar(m.id, nuevo);
       if (mounted) setState(() => m = nuevo);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         mostrarToast(
             context, 'No se pudo guardar el cambio. Inténtalo de nuevo.',
             tipo: TipoToast.error);
+      }
     } finally {
       if (mounted) setState(() => ocupado = false);
     }
@@ -64,9 +66,10 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
         await guardar((actual) async => actual.copyWith(fotoUrl: url));
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         mostrarToast(context, 'No se pudo subir tu foto',
             tipo: TipoToast.error);
+      }
     } finally {
       if (mounted) setState(() => ocupado = false);
     }
@@ -100,9 +103,15 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
                               labelText: esFecha ? 'Día/mes/año' : dato.titulo),
                           onChanged: (v) => texto = v.trim(),
                           validator: (v) {
-                            if (dato == _Dato.nombre && texto.isEmpty)
+                            if (dato == _Dato.nombre && texto.isEmpty) {
                               return 'Falta tu nombre';
+                            }
+                            fecha = null;
                             if (esFecha && texto.isNotEmpty) {
+                              if (!RegExp(r'^\d{1,2}/\d{1,2}/\d{4}$')
+                                  .hasMatch(texto)) {
+                                return 'Usa el formato día/mes/año';
+                              }
                               final partes = texto
                                   .split('/')
                                   .map(int.tryParse)
@@ -110,22 +119,25 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
                                   .toList();
                               if (partes.length != 3 ||
                                   partes[2] < 1920 ||
-                                  partes[2] > DateTime.now().year)
+                                  partes[2] > DateTime.now().year) {
                                 return 'Usa el formato día/mes/año';
+                              }
                               final f =
                                   DateTime(partes[2], partes[1], partes[0]);
                               if (f.day != partes[0] ||
                                   f.month != partes[1] ||
-                                  f.isAfter(DateTime.now()))
+                                  f.isAfter(DateTime.now())) {
                                 return 'Revisa la fecha';
+                              }
                               fecha = f;
                             }
                             return null;
                           }),
                       FilledButton(
                           onPressed: () {
-                            if (clave.currentState!.validate())
+                            if (clave.currentState!.validate()) {
                               Navigator.pop(ctx, texto);
+                            }
                           },
                           child: const Text('Guardar'))
                     ]))));
@@ -147,24 +159,10 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
         fcmToken: a.fcmToken));
   }
 
-  Future<void> recuperar(String correo) async {
-    try {
-      await context
-          .read<AutenticacionService>()
-          .recuperarContrasena(email: correo);
-      if (mounted)
-        mostrarToast(context, 'Revisa tu correo para cambiar la contraseña');
-    } catch (_) {
-      if (mounted)
-        mostrarToast(context, 'No se pudo enviar el correo',
-            tipo: TipoToast.error);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final f = m.fechaNacimiento;
-    final correo = context.read<AutenticacionService>().usuarioActual?.email;
+
     final cambiar = ocupado ? null : foto;
     Widget fila(IconData icon, _Dato dato, String valor, {String? mostrar}) =>
         FilaPerfil(
@@ -193,13 +191,38 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
             mostrar: f == null ? null : '${f.day} de ${meses[f.month - 1]}'),
         fila(Icons.phone_outlined, _Dato.telefono, m.telefono ?? '')
       ]),
-      if (correo != null && correo.isNotEmpty)
-        GrupoPerfil('CUENTA', [
-          FilaPerfil(Icons.email_outlined, 'Correo', null, valor: correo),
-          if (proveedor(context) == 'Correo')
-            FilaPerfil(Icons.lock_outline, 'Cambiar contraseña',
-                () => recuperar(correo))
-        ])
+      const CuentaPerfil()
+    ]);
+  }
+}
+
+class CuentaPerfil extends StatelessWidget {
+  const CuentaPerfil({super.key});
+  Future<void> recuperar(BuildContext context, String correo) async {
+    try {
+      await context
+          .read<AutenticacionService>()
+          .recuperarContrasena(email: correo);
+      if (context.mounted) {
+        mostrarToast(context, 'Revisa tu correo para cambiar la contraseña');
+      }
+    } catch (_) {
+      if (context.mounted) {
+        mostrarToast(context, 'No se pudo enviar el correo',
+            tipo: TipoToast.error);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final correo = context.read<AutenticacionService>().usuarioActual?.email;
+    if (correo == null || correo.isEmpty) return const SizedBox.shrink();
+    return GrupoPerfil('CUENTA', [
+      FilaPerfil(Icons.email_outlined, 'Correo', null, valor: correo),
+      if (proveedor(context) == 'Correo')
+        FilaPerfil(Icons.lock_outline, 'Cambiar contraseña',
+            () => recuperar(context, correo))
     ]);
   }
 }

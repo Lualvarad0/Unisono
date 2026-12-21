@@ -174,9 +174,19 @@ class _Contenido extends StatelessWidget {
                           acento: Acento.naranja)
                     ]),
                     GrupoPerfil('CUENTA Y AYUDA', [
-                      if (m != null)
-                        FilaPerfil(Icons.manage_accounts_outlined,
-                            'Cuenta y acceso', editar,
+                      if (context
+                              .read<AutenticacionService>()
+                              .usuarioActual
+                              ?.email
+                              ?.isNotEmpty ==
+                          true)
+                        FilaPerfil(
+                            Icons.manage_accounts_outlined,
+                            'Cuenta y acceso',
+                            () => abrirPerfil(
+                                context,
+                                const PaginaPerfil(
+                                    'Cuenta y acceso', [CuentaPerfil()])),
                             valor: proveedor(context)),
                       FilaPerfil(
                           Icons.help_outline,

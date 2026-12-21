@@ -67,8 +67,9 @@ class _InstrumentosVozScreenState extends State<InstrumentosVozScreen> {
     setState(() => guardando = true);
     try {
       final actual = await repo.fetchById(m.id);
-      if (actual == null || actual.uid != m.uid)
+      if (actual == null || actual.uid != m.uid) {
         throw StateError('El perfil cambió');
+      }
       final instrumento = opcion == 'Otro' ? otro : opcion;
       final orden = instrumento == null
           ? null
@@ -92,9 +93,10 @@ class _InstrumentosVozScreenState extends State<InstrumentosVozScreen> {
       await repo.actualizar(m.id, nuevo);
       if (mounted) setState(() => m = nuevo);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         mostrarToast(context, 'No se pudo guardar tu instrumento',
             tipo: TipoToast.error);
+      }
     } finally {
       if (mounted) setState(() => guardando = false);
     }
