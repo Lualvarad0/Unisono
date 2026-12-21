@@ -18,6 +18,7 @@ import 'acerca_de_screen.dart';
 import 'apariencia_screen.dart';
 import 'componentes_perfil.dart';
 import 'editar_perfil_screen.dart';
+import 'instrumentos_voz_screen.dart';
 import 'enlaces_perfil.dart';
 import 'resumen_perfil.dart';
 
@@ -134,7 +135,7 @@ class _Contenido extends StatelessWidget {
                                         m.instrumento,
                                         m.nivelInstrumento?.nombreVisible
                                       ].whereType<String>().join(' · '),
-                                      EditarPerfilScreen(miembro: m)),
+                                      InstrumentosVozScreen(miembro: m)),
                                 musica(
                                     Icons.fitness_center,
                                     Acento.naranja,
