@@ -12,9 +12,10 @@ import 'package:app_alabanzas/repositories/miembro_repository.dart';
 import 'package:app_alabanzas/screens/equipo/invitar_miembro_screen.dart';
 import 'package:app_alabanzas/services/autenticacion_service.dart';
 import 'package:app_alabanzas/widgets/acciones_dialogo.dart';
-import 'package:app_alabanzas/widgets/encabezado_seccion.dart';
+
 import 'package:app_alabanzas/widgets/espera_con_aviso.dart';
-import 'package:app_alabanzas/widgets/visor_foto.dart';
+import '../perfil/componentes_perfil.dart';
+import '../contenido/controles_alabanza.dart' show Punteado;
 
 /// "Mi equipo": la lista de integrantes con sus roles. Cualquiera la puede
 /// ver; solo quien tiene el rol Líder puede tocar a alguien para cambiarle
@@ -27,101 +28,143 @@ class EquipoScreen extends StatelessWidget {
     final uid = context.read<AutenticacionService>().usuarioActual?.uid;
 
     return FutureBuilder<Miembro?>(
-      future: uid == null ? null : context.read<MiembroRepository>().buscarPorUid(uid),
-      builder: (context, snapshotYo) {
-        final esLider = snapshotYo.data?.roles.contains(RolMiembro.lider) ?? false;
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Mi equipo'),
-            actions: [
-              if (esLider)
-                IconButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const InvitarMiembroScreen(),
-                    ),
-                  ),
-                  icon: const Icon(Icons.person_add_outlined),
-                  tooltip: 'Invitar integrante',
-                ),
-            ],
-          ),
-          body: StreamBuilder<List<Miembro>>(
-            stream: context.read<Repositorio<Miembro>>().watchAll(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) {
-                return const EsperaConAviso();
-              }
-              final integrantes = [...snapshot.data!]..sort((a, b) => a.nombre.compareTo(b.nombre));
-              return ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  const _TarjetaCodigo(),
-                  const SizedBox(height: 16),
+        future: uid == null
+            ? null
+            : context.read<MiembroRepository>().buscarPorUid(uid),
+        builder: (context, snapshotYo) {
+          final esLider =
+              snapshotYo.data?.roles.contains(RolMiembro.lider) ?? false;
+          return StreamBuilder<List<Miembro>>(
+              stream: context.read<Repositorio<Miembro>>().watchAll(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) {
+                  return const PaginaPerfil('Mi equipo', [EsperaConAviso()]);
+                }
+                final integrantes = [...snapshot.data!]
+                  ..sort((a, b) => a.nombre.compareTo(b.nombre));
+                final equipo = context.watch<Equipo>();
+                final c = Theme.of(context).colorScheme;
+                return PaginaPerfil('Mi equipo', [
+                  CajaPerfil(Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 8,
+                          children: [
+                            Text(equipo.nombre,
+                                style: const TextStyle(
+                                    fontSize: 20, fontWeight: FontWeight.w800)),
+                            Text(
+                                integrantes.length == 1
+                                    ? '1 integrante'
+                                    : '${integrantes.length} integrantes',
+                                style: TextStyle(color: c.onSurfaceVariant)),
+                            const Divider(height: 1),
+                            Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 6,
+                                children: [
+                                  if (equipo.codigo.isNotEmpty) ...[
+                                    Text(equipo.codigo,
+                                        style: TextStyle(
+                                            letterSpacing: 3,
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w800,
+                                            color: c.primary)),
+                                    IconButton(
+                                        tooltip: 'Copiar código',
+                                        icon: const Icon(Icons.copy_outlined,
+                                            size: 19),
+                                        onPressed: () {
+                                          Clipboard.setData(ClipboardData(
+                                              text: equipo.codigo));
+                                          mostrarToast(
+                                              context, 'Código copiado',
+                                              tipo: TipoToast.exito);
+                                        })
+                                  ],
+                                  if (esLider)
+                                    TextButton.icon(
+                                        onPressed: () => abrirPerfil(context,
+                                            const InvitarMiembroScreen()),
+                                        icon: const Icon(
+                                            Icons.person_add_outlined),
+                                        label: const Text('Invitar integrante'))
+                                ])
+                          ]))),
+                  _Composicion(integrantes),
                   if (integrantes.isEmpty)
-                    const Center(child: Text('Todavía no hay integrantes.'))
+                    const Text('Todavía no hay integrantes.')
                   else
-                    for (final miembro in integrantes)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _TarjetaMiembro(
-                          miembro: miembro,
-                          equipo: integrantes,
-                          esVos: miembro.uid == uid,
-                          editable: esLider,
-                        ),
-                      ),
-                ],
-              );
-            },
-          ),
-        );
-      },
-    );
+                    GrupoPerfil('INTEGRANTES', [
+                      for (final miembro in integrantes)
+                        _TarjetaMiembro(
+                            miembro: miembro,
+                            equipo: integrantes,
+                            esVos: uid != null && miembro.uid == uid,
+                            editable: esLider)
+                    ])
+                ]);
+              });
+        });
   }
 }
 
-/// El código de 6 caracteres para que alguien nuevo se una a este mismo
-/// equipo (ver `ElegirEquipoScreen`, "Unirme con un código") — visible
-/// para cualquiera, no solo el líder: cualquiera del equipo puede
-/// invitar, no hace falta pedirle el código justo a quien lo armó.
-class _TarjetaCodigo extends StatelessWidget {
-  const _TarjetaCodigo();
-
+class _Composicion extends StatelessWidget {
+  const _Composicion(this.integrantes);
+  final List<Miembro> integrantes;
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final codigo = context.watch<Equipo>().codigo;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const EncabezadoSeccion('CÓDIGO DEL EQUIPO'),
-                  const SizedBox(height: 4),
-                  Text(
-                    codigo,
-                    style: tema.textTheme.headlineSmall?.copyWith(letterSpacing: 4),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.copy_outlined),
-              tooltip: 'Copiar código',
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: codigo));
-                mostrarToast(context, 'Código copiado', tipo: TipoToast.exito);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+    final c = Theme.of(context).colorScheme;
+    final cantidades = {
+      for (final i in instrumentosPredefinidos)
+        if (i != 'Otro') i: 0
+    };
+    for (final m in integrantes) {
+      final nombre = m.instrumento?.trim();
+      if (nombre != null && nombre.isNotEmpty) {
+        cantidades[nombre] = (cantidades[nombre] ?? 0) + 1;
+      }
+    }
+    final faltan = cantidades.keys.where((k) => cantidades[k] == 0).toList();
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          const Text('Cómo está armado el equipo',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(spacing: 8, children: [
+                for (final e in cantidades.entries)
+                  Container(
+                      key: ValueKey('instrumento-${e.key}'),
+                      constraints: const BoxConstraints(minWidth: 84),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                          color: e.value == 0
+                              ? const Color(0xfffff4e0)
+                              : c.primary.withValues(alpha: .1),
+                          borderRadius: BorderRadius.circular(15)),
+                      child: DefaultTextStyle(
+                          style: TextStyle(
+                              color: e.value == 0
+                                  ? const Color(0xff8a5200)
+                                  : c.primary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600),
+                          child: Column(children: [
+                            Text('${e.value}',
+                                style: const TextStyle(
+                                    fontSize: 22, fontWeight: FontWeight.w800)),
+                            Text(e.key)
+                          ])))
+              ])),
+          if (faltan.isNotEmpty)
+            Text(
+                'Te faltan ${faltan.join(", ")}. Invita a quien toque esos instrumentos.',
+                style: TextStyle(color: c.onSurfaceVariant, fontSize: 13))
+        ]);
   }
 }
 
@@ -182,7 +225,8 @@ class _TarjetaMiembro extends StatelessWidget {
       return;
     }
     if (!setEquals(resultado.roles.toSet(), miembro.roles.toSet())) {
-      await repositorio.actualizar(miembro.id, miembro.copyWith(roles: resultado.roles));
+      await repositorio.actualizar(
+          miembro.id, miembro.copyWith(roles: resultado.roles));
     }
     final nuevaPosicion = resultado.posicion;
     if (nuevaPosicion == null || nuevaPosicion == posicionActual) return;
@@ -208,49 +252,50 @@ class _TarjetaMiembro extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final iniciales = miembro.nombre.trim().isEmpty ? '?' : miembro.nombre.trim()[0].toUpperCase();
-
-    final foto = miembro.fotoUrl;
-    final etiquetaInstrumento = miembro.etiquetaInstrumento(equipo);
-    return Card(
-      child: ListTile(
+    final instrumento = miembro.etiquetaInstrumento(equipo);
+    final c = tema.colorScheme;
+    return InkWell(
         onTap: editable ? () => _editar(context) : null,
-        leading: GestureDetector(
-          onTap: foto == null ? null : () => mostrarFotoCompleta(context, foto),
-          child: CircleAvatar(
-            backgroundImage: foto == null ? null : NetworkImage(foto),
-            child: foto == null ? Text(iniciales) : null,
-          ),
-        ),
-        title: Text(esVos ? '${miembro.nombre} (tú)' : miembro.nombre),
-        subtitle: Wrap(
-          spacing: 6,
-          runSpacing: 4,
-          children: [
-            if (miembro.roles.isEmpty)
-              Text(
-                'Sin rol asignado',
-                style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-              )
-            else
-              for (final rol in miembro.roles)
-                Chip(
-                  label: Text(rol.nombreVisible),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-            if (etiquetaInstrumento != null)
-              Chip(
-                avatar: const Icon(Icons.music_note_outlined, size: 16),
-                label: Text(etiquetaInstrumento),
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-          ],
-        ),
-        trailing: editable ? const Icon(Icons.edit_outlined, size: 20) : null,
-      ),
-    );
+        child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(spacing: 10, children: [
+              AvatarPerfil(miembro, lado: 44),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 6,
+                      children: [
+                    Text('${miembro.nombreCompleto}${esVos ? " (tú)" : ""}',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 15)),
+                    Wrap(spacing: 5, runSpacing: 5, children: [
+                      for (final t in [
+                        for (final r in miembro.roles) r.nombreVisible,
+                        if (instrumento != null) instrumento
+                      ])
+                        Container(
+                            decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                color: c.primary.withValues(alpha: .09)),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 4),
+                            child: Text(t,
+                                style: TextStyle(
+                                    color: c.primary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600))),
+                      if (miembro.uid?.isNotEmpty != true)
+                        Punteado(Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 4),
+                            child: Text('Invitación pendiente',
+                                style: TextStyle(
+                                    color: c.onSurfaceVariant, fontSize: 12))))
+                    ])
+                  ])),
+              if (editable)
+                Icon(Icons.edit_outlined, size: 18, color: c.onSurfaceVariant)
+            ])));
   }
 }
 
@@ -389,7 +434,8 @@ class _DialogoEditarMiembroState extends State<_DialogoEditarMiembro> {
                   ),
                   label: Text(
                     'Eliminar del equipo',
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error),
                   ),
                 ),
               ),

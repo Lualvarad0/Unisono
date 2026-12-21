@@ -1,275 +1,228 @@
-import '../../widgets/selector_cuando.dart';
-import 'package:app_alabanzas/widgets/error_campo.dart';
-import 'package:app_alabanzas/widgets/dialogo_unisono.dart';
-import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/formato_fecha.dart';
+import '../../models/miembro.dart';
+import '../../repositories/miembro_repository.dart';
+import '../../services/autenticacion_service.dart';
+import '../../services/foto_perfil_service.dart';
+import '../../widgets/toast_unisono.dart';
+import 'componentes_perfil.dart';
+import 'enlaces_perfil.dart';
 
-import 'package:app_alabanzas/core/formato_fecha.dart';
-import 'package:app_alabanzas/models/miembro.dart';
-import 'package:app_alabanzas/repositories/miembro_repository.dart';
+enum _Dato {
+  nombre('Nombre'),
+  apellido('Apellido'),
+  fecha('Cumpleaños'),
+  telefono('Teléfono');
 
-import 'package:app_alabanzas/widgets/encabezado_seccion.dart';
-import 'package:app_alabanzas/widgets/selector_segmentado.dart';
+  const _Dato(this.titulo);
+  final String titulo;
+}
 
-/// Pantalla completa para editar el perfil propio — no un diálogo
-/// flotante: entra con la flecha de volver como cualquier otra pantalla
-/// de la app (Nueva actividad, Nueva alabanza), y las ventanas flotantes
-/// quedan reservadas para avisos puntuales, como el de cambios sin
-/// guardar al querer salir (`PopScope` de acá abajo).
 class EditarPerfilScreen extends StatefulWidget {
   const EditarPerfilScreen({super.key, required this.miembro});
-
   final Miembro miembro;
-
   @override
   State<EditarPerfilScreen> createState() => _EditarPerfilScreenState();
 }
 
-/// Nombres fijos del selector, sin contar "Otro" — la válvula de escape
-/// de `instrumentosPredefinidos`, no un instrumento en sí mismo.
-final _opcionesFijas = instrumentosPredefinidos.where((o) => o != 'Otro').toSet();
-
 class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
-  late final _nombreController = ControlCampo(text: widget.miembro.nombre);
-  late final _apellidoController = TextEditingController(text: widget.miembro.apellido);
-  late final _telefonoController = TextEditingController(text: widget.miembro.telefono ?? '');
-  // `null` = sin definir, 'Otro' = el texto libre de abajo, cualquier
-  // otro valor = una de las opciones fijas tal cual. Si lo que ya tenía
-  // guardado no es ninguna de las fijas (dato viejo, texto libre de
-  // antes de este selector), se interpreta como "Otro" con ese texto.
-  late String? _instrumentoSeleccionado = widget.miembro.instrumento == null ||
-          widget.miembro.instrumento!.isEmpty
-      ? null
-      : (_opcionesFijas.contains(widget.miembro.instrumento) ? widget.miembro.instrumento : 'Otro');
-  late final _otroInstrumentoController = ControlCampo(
-    text: _instrumentoSeleccionado == 'Otro' ? widget.miembro.instrumento! : '',
-  );
-  late DateTime? _fechaNacimiento = widget.miembro.fechaNacimiento;
-  late NivelInstrumento? _nivel = widget.miembro.nivelInstrumento;
-  late final Set<RolMiembro> _roles = {...widget.miembro.roles};
-  bool _guardando = false;
-
-  /// El instrumento final a guardar: el texto libre si se eligió "Otro"
-  /// (nunca la palabra "Otro" misma), la opción fija tal cual si no.
-  String? get _instrumentoFinal {
-    final elegido = _instrumentoSeleccionado;
-    if (elegido == null) return null;
-    if (elegido != 'Otro') return elegido;
-    final texto = _otroInstrumentoController.text.trim();
-    return texto.isEmpty ? null : texto;
-  }
-
-  bool get _sucio =>
-      _nombreController.text.trim() != widget.miembro.nombre ||
-      _apellidoController.text.trim() != widget.miembro.apellido ||
-      _instrumentoFinal != widget.miembro.instrumento ||
-      _telefonoController.text.trim() != (widget.miembro.telefono ?? '') ||
-      _fechaNacimiento != widget.miembro.fechaNacimiento ||
-      _nivel != widget.miembro.nivelInstrumento ||
-      !setEquals(_roles, widget.miembro.roles.toSet());
-
-  @override
-  void dispose() {
-    _nombreController.dispose();
-    _apellidoController.dispose();
-    _otroInstrumentoController.dispose();
-    _telefonoController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _elegirFechaNacimiento() async {
-    final elegido = await elegirFecha(context,
-        inicial: _fechaNacimiento ?? DateTime(DateTime.now().year - 25),
-        desde: DateTime(1920),
-        hasta: DateTime.now());
-    if (elegido != null && mounted) setState(() => _fechaNacimiento = elegido);
-  }
-
-  /// La única ventana flotante de esta pantalla: un aviso puntual, no un
-  /// formulario — justo la distinción que separa "diálogo" de "pantalla".
-  Future<bool> _confirmarDescartar() async {
-    final descartar = await confirmar(context,
-        titulo: '¿Descartar cambios?',
-        mensaje: 'Todavía no guardaste lo que editaste aquí.',
-        textoCancelar: 'Seguir editando',
-        textoConfirmar: 'Descartar',
-        tipo: TipoDialogo.destructivo);
-    return descartar;
-  }
-
-  Future<void> _guardar() async {
-    final nombre = _nombreController.text.trim();
-    if (nombre.isEmpty) {
-      _nombreController.marcar('Falta tu nombre', () => setState(() {}));
-      return;
+  late Miembro m = widget.miembro;
+  bool ocupado = false;
+  Future<void> guardar(Future<Miembro?> Function(Miembro) cambio) async {
+    if (ocupado) return;
+    setState(() => ocupado = true);
+    final repo = context.read<MiembroRepository>();
+    try {
+      final actual = await repo.fetchById(m.id);
+      if (actual == null || actual.uid != m.uid) {
+        throw StateError('El perfil cambió');
+      }
+      if (!mounted) return;
+      final nuevo = await cambio(actual);
+      if (nuevo == null) return;
+      await repo.actualizar(m.id, nuevo);
+      if (mounted) setState(() => m = nuevo);
+    } catch (_) {
+      if (mounted) {
+        mostrarToast(
+            context, 'No se pudo guardar el cambio. Inténtalo de nuevo.',
+            tipo: TipoToast.error);
+      }
+    } finally {
+      if (mounted) setState(() => ocupado = false);
     }
-    if (_instrumentoSeleccionado == 'Otro' && _otroInstrumentoController.text.trim().isEmpty) {
-      _otroInstrumentoController.marcar('Indica cuál es tu instrumento', () => setState(() {}));
-      return;
-    }
-    setState(() => _guardando = true);
-    final repositorio = context.read<MiembroRepository>();
-    final instrumento = _instrumentoFinal;
-    final telefono = _telefonoController.text.trim();
-    // El número ("Guitarra 2") se recalcula solo cuando hace falta: si
-    // el instrumento cambió (puede haber pasado a compartirlo con
-    // alguien, o haber dejado de hacerlo) o si todavía no tenía uno
-    // asignado (perfil viejo, de antes de este selector). Si no cambió,
-    // se respeta el que ya tenía — incluida una reasignación manual del
-    // líder — para no pisarla cada vez que alguien guarda su perfil por
-    // cualquier otro motivo.
-    final ordenInstrumento = instrumento == null
-        ? null
-        : (instrumento != widget.miembro.instrumento || widget.miembro.ordenInstrumento == null)
-            ? await repositorio.siguienteOrdenInstrumento(
-                instrumento,
-                excluirMiembroId: widget.miembro.id,
-              )
-            : widget.miembro.ordenInstrumento;
-    final actualizado = Miembro(
-      id: widget.miembro.id,
-      nombre: nombre,
-      apellido: _apellidoController.text.trim(),
-      roles: _roles.toList(),
-      uid: widget.miembro.uid,
-      fechaNacimiento: _fechaNacimiento,
-      telefono: telefono.isEmpty ? null : telefono,
-      instrumento: instrumento,
-      ordenInstrumento: ordenInstrumento,
-      nivelInstrumento: _nivel,
-      fotoUrl: widget.miembro.fotoUrl,
-      fcmToken: widget.miembro.fcmToken,
-    );
-    await repositorio.actualizar(widget.miembro.id, actualizado);
-    if (!mounted) return;
-    Navigator.of(context).pop();
   }
 
-  Future<void> _manejarPop(bool didPop, void result) async {
-    if (didPop) return;
-    final descartar = await _confirmarDescartar();
-    if (!descartar || !mounted) return;
-    Navigator.of(context).pop();
+  Future<void> foto() async {
+    final uid = context.read<AutenticacionService>().usuarioActual?.uid;
+    if (uid == null || uid != m.uid || ocupado) return;
+    final servicio = context.read<FotoPerfilService>();
+    try {
+      setState(() => ocupado = true);
+      final url = await servicio.elegirYSubir(uid);
+      if (mounted && url != null) {
+        ocupado = false;
+        await guardar((actual) async => actual.copyWith(fotoUrl: url));
+      }
+    } catch (_) {
+      if (mounted) {
+        mostrarToast(context, 'No se pudo subir tu foto',
+            tipo: TipoToast.error);
+      }
+    } finally {
+      if (mounted) setState(() => ocupado = false);
+    }
+  }
+
+  Future<void> editar(_Dato dato, String inicial) async {
+    final clave = GlobalKey<FormState>();
+    var texto = inicial;
+    DateTime? fecha;
+    final esFecha = dato == _Dato.fecha;
+    final resultado = await hojaPerfil<String>(
+        context,
+        Builder(
+            builder: (ctx) => Form(
+                key: clave,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 16,
+                    children: [
+                      Text(dato.titulo,
+                          style: Theme.of(ctx).textTheme.titleLarge),
+                      TextFormField(
+                          autofocus: true,
+                          initialValue: inicial,
+                          keyboardType: esFecha
+                              ? TextInputType.datetime
+                              : dato == _Dato.telefono
+                                  ? TextInputType.phone
+                                  : TextInputType.name,
+                          decoration: InputDecoration(
+                              labelText: esFecha ? 'Día/mes/año' : dato.titulo),
+                          onChanged: (v) => texto = v.trim(),
+                          validator: (v) {
+                            if (dato == _Dato.nombre && texto.isEmpty) {
+                              return 'Falta tu nombre';
+                            }
+                            fecha = null;
+                            if (esFecha && texto.isNotEmpty) {
+                              if (!RegExp(r'^\d{1,2}/\d{1,2}/\d{4}$')
+                                  .hasMatch(texto)) {
+                                return 'Usa el formato día/mes/año';
+                              }
+                              final partes = texto
+                                  .split('/')
+                                  .map(int.tryParse)
+                                  .whereType<int>()
+                                  .toList();
+                              if (partes.length != 3 ||
+                                  partes[2] < 1920 ||
+                                  partes[2] > DateTime.now().year) {
+                                return 'Usa el formato día/mes/año';
+                              }
+                              final f =
+                                  DateTime(partes[2], partes[1], partes[0]);
+                              if (f.day != partes[0] ||
+                                  f.month != partes[1] ||
+                                  f.isAfter(DateTime.now())) {
+                                return 'Revisa la fecha';
+                              }
+                              fecha = f;
+                            }
+                            return null;
+                          }),
+                      FilledButton(
+                          onPressed: () {
+                            if (clave.currentState!.validate()) {
+                              Navigator.pop(ctx, texto);
+                            }
+                          },
+                          child: const Text('Guardar'))
+                    ]))));
+    if (!mounted || resultado == null || resultado == inicial) return;
+    await guardar((a) async => Miembro(
+        id: a.id,
+        uid: a.uid,
+        nombre: dato == _Dato.nombre ? resultado : a.nombre,
+        apellido: dato == _Dato.apellido ? resultado : a.apellido,
+        telefono: dato == _Dato.telefono
+            ? (resultado.isEmpty ? null : resultado)
+            : a.telefono,
+        fechaNacimiento: esFecha ? fecha : a.fechaNacimiento,
+        roles: a.roles,
+        instrumento: a.instrumento,
+        nivelInstrumento: a.nivelInstrumento,
+        ordenInstrumento: a.ordenInstrumento,
+        fotoUrl: a.fotoUrl,
+        fcmToken: a.fcmToken));
   }
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return PopScope<void>(
-      canPop: !_sucio,
-      onPopInvokedWithResult: _manejarPop,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Editar perfil')),
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const EncabezadoSeccion('DATOS PERSONALES'),
-            const SizedBox(height: 12),
-            TextField(
-              focusNode: _nombreController.foco,
-              controller: _nombreController,
-              autofocus: true,
-              decoration: _nombreController.decorar(const InputDecoration(labelText: 'Nombre *')),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _apellidoController,
-              decoration: const InputDecoration(labelText: 'Apellido'),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 16),
-            InkWell(
-              onTap: _elegirFechaNacimiento,
-              borderRadius: BorderRadius.circular(8),
-              child: InputDecorator(
-                decoration: const InputDecoration(labelText: 'Fecha de nacimiento'),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      _fechaNacimiento == null
-                          ? 'Sin definir'
-                          : formatearFechaConAnio(_fechaNacimiento!),
-                    ),
-                    Icon(Icons.cake_outlined, size: 20, color: tema.colorScheme.onSurfaceVariant),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _telefonoController,
-              decoration: const InputDecoration(labelText: 'Teléfono'),
-              keyboardType: TextInputType.phone,
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 28),
-            const EncabezadoSeccion('MÚSICA'),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String?>(
-              initialValue: _instrumentoSeleccionado,
-              decoration: const InputDecoration(labelText: 'Instrumento'),
-              hint: const Text('Sin definir'),
-              items: [
-                const DropdownMenuItem(value: null, child: Text('Sin definir')),
-                for (final opcion in instrumentosPredefinidos)
-                  DropdownMenuItem(value: opcion, child: Text(opcion)),
-              ],
-              onChanged: (valor) => setState(() => _instrumentoSeleccionado = valor),
-            ),
-            if (_instrumentoSeleccionado == 'Otro') ...[
-              const SizedBox(height: 16),
-              TextField(
-                focusNode: _otroInstrumentoController.foco,
-                controller: _otroInstrumentoController,
-                autofocus: true,
-                decoration: _otroInstrumentoController.decorar(const InputDecoration(
-                  labelText: 'Cuál',
-                  hintText: 'Ej. Pandereta, Violín',
-                )),
-                onChanged: (_) => setState(() {}),
-              ),
-            ],
-            const SizedBox(height: 16),
-            Text('Nivel', style: tema.textTheme.labelLarge),
-            const SizedBox(height: 8),
-            SelectorSegmentado<NivelInstrumento?>(
-              opciones: NivelInstrumento.values,
-              etiqueta: (nivel) => nivel!.nombreVisible,
-              valor: _nivel,
-              onCambiar: (nivel) => setState(() => _nivel = nivel),
-            ),
-            const SizedBox(height: 28),
-            const EncabezadoSeccion('ROLES'),
-            const SizedBox(height: 12),
-            SelectorSegmentadoMultiple<RolMiembro>(
-              opciones: RolMiembro.values,
-              etiqueta: (rol) => rol.nombreVisible,
-              valores: _roles,
-              onCambiar: (rol) => setState(() {
-                if (_roles.contains(rol)) {
-                  _roles.remove(rol);
-                } else {
-                  _roles.add(rol);
-                }
-              }),
-            ),
-            const SizedBox(height: 28),
-            FilledButton(
-              onPressed: _guardando ? null : _guardar,
-              child: _guardando
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.4),
-                    )
-                  : const Text('Guardar cambios'),
-            ),
-          ]),
-        ),
-      ),
-    );
+    final f = m.fechaNacimiento;
+
+    final cambiar = ocupado ? null : foto;
+    Widget fila(IconData icon, _Dato dato, String valor, {String? mostrar}) =>
+        FilaPerfil(
+            icon, dato.titulo, ocupado ? null : () => editar(dato, valor),
+            valor: mostrar ?? valor, acento: Acento.azul);
+    return PaginaPerfil('Mi perfil', [
+      Column(children: [
+        Stack(children: [
+          AvatarPerfil(m, lado: 96),
+          Positioned(
+              bottom: 0,
+              right: 0,
+              child: IconButton.filled(
+                  onPressed: cambiar,
+                  icon: const Icon(Icons.photo_camera_outlined, size: 19)))
+        ]),
+        TextButton(
+            onPressed: cambiar,
+            child: Text(ocupado ? 'Guardando…' : 'Cambiar foto'))
+      ]),
+      GrupoPerfil('DATOS', [
+        fila(Icons.person_outline, _Dato.nombre, m.nombre),
+        fila(Icons.badge_outlined, _Dato.apellido, m.apellido),
+        fila(Icons.cake_outlined, _Dato.fecha,
+            f == null ? '' : '${f.day}/${f.month}/${f.year}',
+            mostrar: f == null ? null : '${f.day} de ${meses[f.month - 1]}'),
+        fila(Icons.phone_outlined, _Dato.telefono, m.telefono ?? '')
+      ]),
+      const CuentaPerfil()
+    ]);
+  }
+}
+
+class CuentaPerfil extends StatelessWidget {
+  const CuentaPerfil({super.key});
+  Future<void> recuperar(BuildContext context, String correo) async {
+    try {
+      await context
+          .read<AutenticacionService>()
+          .recuperarContrasena(email: correo);
+      if (context.mounted) {
+        mostrarToast(context, 'Revisa tu correo para cambiar la contraseña');
+      }
+    } catch (_) {
+      if (context.mounted) {
+        mostrarToast(context, 'No se pudo enviar el correo',
+            tipo: TipoToast.error);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final correo = context.read<AutenticacionService>().usuarioActual?.email;
+    if (correo == null || correo.isEmpty) return const SizedBox.shrink();
+    return GrupoPerfil('CUENTA', [
+      FilaPerfil(Icons.email_outlined, 'Correo', null, valor: correo),
+      if (proveedor(context) == 'Correo')
+        FilaPerfil(Icons.lock_outline, 'Cambiar contraseña',
+            () => recuperar(context, correo))
+    ]);
   }
 }
