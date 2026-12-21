@@ -1,0 +1,27 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<HTML lang='es'>
+<HEAD>
+<TITLE>CANCION DE PRUEBA: Acordes y Letra para Guitarra, Piano y Ukulele</TITLE>
+</HEAD>
+<BODY onload="; bidStart();">
+<div id='mHead'><div class='mhTit'>Acordes de Guitarra &raquo; Grupo de Prueba &raquo; Canción de Prueba (Tab)</div></div>
+<div class='mBody'>
+<img src='//cdn.lacuerda.net/FOTOS/grupo_de_prueba.jpg' class='bFoto'><div id=r_head><H1>Canción de Prueba <br><A href="./">Grupo de Prueba</A></H1><H2>Letras, Acordes y Tabs para Guitarra, Bajo y Ukulele</H2></div>
+<div id=a_cont><div id='rThumbs' class='rThumbs'><ul>
+<li id='liElm2' onclick='tOpen(2)'><div class='rtHead'><div class='rtLabel'><a href='cancion_de_prueba-2.shtml'>Letra y Acordes</a></div></div>
+<div class='rtBody'><pre>INTRO   (  <A>Mim</A>    <A>Do</A> )   2X
+
+<A>Mim</A>   <A>Sol</A>      <A>Do</A>
+Vamos cantando con gozo
+</pre></div></li>
+
+<li id='liElm1' onclick='tOpen(1)'><div class='rtHead'><div class='rtLabel'><a href='cancion_de_prueba.shtml'>Letra y Acordes</a></div></div>
+<div class='rtBody'><pre>INTRO   (  <A>Sol</A>    <A>Do</A> )   2X
+
+<A>Sol</A>   <A>Mim</A>      <A>Do</A>
+Vamos cantando con gozo
+</pre></div></li>
+</ul></div></div>
+</div>
+</BODY>
+</HTML>
