@@ -16,6 +16,7 @@ import '../equipo/equipo_screen.dart';
 import '../notas/mis_notas_screen.dart';
 import 'acerca_de_screen.dart';
 import 'apariencia_screen.dart';
+import 'lectura_canciones_screen.dart';
 import 'componentes_perfil.dart';
 import 'editar_perfil_screen.dart';
 import 'instrumentos_voz_screen.dart';
@@ -160,7 +161,8 @@ class _Contenido extends StatelessWidget {
                       FilaPerfil(
                           Icons.menu_book_outlined,
                           'Lectura de canciones',
-                          () => abrirPerfil(context, const AparienciaScreen()),
+                          () => abrirPerfil(
+                              context, const LecturaCancionesScreen()),
                           acento: Acento.azul,
                           valor:
                               '${(p.escalaTextoCancion * 100).round()} % · acordes ${p.mostrarAcordes ? "sí" : "no"}'),

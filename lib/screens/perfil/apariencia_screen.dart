@@ -1,116 +1,113 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../services/preferencias_service.dart';
+import 'componentes_perfil.dart';
 
-import 'package:app_alabanzas/services/preferencias_service.dart';
-import 'package:app_alabanzas/widgets/encabezado_seccion.dart';
-import 'package:app_alabanzas/widgets/selector_segmentado.dart';
-
-/// Perfil → Apariencia: tema, tamaño de letra de Vista en vivo, y dos
-/// preferencias de lectura en el escenario. Cada cambio se guarda al
-/// toque — no hay botón "Guardar" porque no hay nada que confirmar, el
-/// valor elegido ya es el final (mismo criterio que los `ChoiceChip` que
-/// reemplaza en otros formularios).
 class AparienciaScreen extends StatelessWidget {
   const AparienciaScreen({super.key});
-
   @override
   Widget build(BuildContext context) {
-    final preferencias = context.watch<PreferenciasService>();
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Apariencia')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const EncabezadoSeccion('TEMA'),
-          const SizedBox(height: 12),
-          SelectorSegmentado<ThemeMode>(
-            opciones: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark],
-            etiqueta: (modo) => switch (modo) {
-              ThemeMode.system => 'Sistema',
-              ThemeMode.light => 'Claro',
-              ThemeMode.dark => 'Oscuro',
-            },
-            valor: preferencias.temaModo,
-            onCambiar: preferencias.cambiarTema,
-          ),
-          const SizedBox(height: 28),
-          const EncabezadoSeccion('TAMAÑO DE LETRA'),
-          const SizedBox(height: 12),
-          SelectorSegmentado<TamanoLetra>(
-            opciones: TamanoLetra.values,
-            etiqueta: (tamano) => tamano.etiqueta,
-            valor: preferencias.tamanoLetra,
-            onCambiar: preferencias.cambiarTamanoLetra,
-          ),
-          const SizedBox(height: 16),
-          _MuestraEnVivo(
-            tamano: preferencias.tamanoLetra,
-            mostrarAcordes: preferencias.mostrarAcordes,
-          ),
-          const Divider(height: 44),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Mostrar acordes'),
-            subtitle: const Text('Vista del músico'),
-            value: preferencias.mostrarAcordes,
-            onChanged: preferencias.cambiarMostrarAcordes,
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Mantener pantalla encendida'),
-            subtitle: const Text('Solo durante el modo en vivo'),
-            value: preferencias.mantenerPantallaEncendida,
-            onChanged: preferencias.cambiarMantenerPantallaEncendida,
-          ),
-        ],
-      ),
-    );
+    final p = context.watch<PreferenciasService>();
+    final c = Theme.of(context).colorScheme;
+    const modos = {
+      ThemeMode.system: 'Sistema',
+      ThemeMode.light: 'Claro',
+      ThemeMode.dark: 'Oscuro'
+    };
+    return PaginaPerfil('Apariencia', [
+      Text('TEMA',
+          style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              letterSpacing: .8,
+              color: c.onSurfaceVariant)),
+      Row(spacing: 8, children: [
+        for (final e in modos.entries)
+          Expanded(child: Builder(builder: (ctx) {
+            final activo = p.temaModo == e.key;
+            final radio = BorderRadius.circular(18);
+            return Semantics(
+                selected: activo,
+                button: true,
+                child: Material(
+                    color: c.surfaceContainer,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: radio,
+                        side: BorderSide(
+                            width: activo ? 2 : 1,
+                            color: activo ? c.primary : c.outlineVariant)),
+                    child: InkWell(
+                        borderRadius: radio,
+                        onTap: () => p.cambiarTema(e.key),
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 18),
+                            child: Column(spacing: 12, children: [
+                              _Miniatura(e.key),
+                              FittedBox(
+                                  child: Text(e.value,
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: activo
+                                              ? c.primary
+                                              : c.onSurface))),
+                              Icon(
+                                  activo
+                                      ? Icons.check_circle_rounded
+                                      : Icons.radio_button_unchecked,
+                                  color: activo ? c.primary : c.outline,
+                                  size: 20)
+                            ])))));
+          }))
+      ]),
+      Text('Sistema sigue el modo de tu celular.',
+          style: TextStyle(color: c.onSurfaceVariant))
+    ]);
   }
 }
 
-class _MuestraEnVivo extends StatelessWidget {
-  const _MuestraEnVivo({required this.tamano, required this.mostrarAcordes});
-
-  final TamanoLetra tamano;
-  final bool mostrarAcordes;
-
+class _Miniatura extends StatelessWidget {
+  const _Miniatura(this.modo);
+  final ThemeMode modo;
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
+    final claro = modo == ThemeMode.light;
+    final oscuro = modo == ThemeMode.dark;
+    const tinta = Color(0xff17233b);
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tema.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'MUESTRA EN VIVO',
-            style: tema.textTheme.labelSmall?.copyWith(
-              color: tema.colorScheme.onSurfaceVariant,
-              letterSpacing: 1,
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (mostrarAcordes)
-            Text(
-              'G',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: tema.colorScheme.primary,
-              ),
-            ),
-          Text(
-            'Toda la tierra se inclina',
-            style: TextStyle(fontSize: tamano.tamanoBaseLetra, height: 1.3),
-          ),
-        ],
-      ),
-    );
+        width: 58,
+        height: 90,
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border:
+                Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            gradient: LinearGradient(colors: [
+              oscuro ? tinta : Colors.white,
+              claro ? Colors.white : tinta
+            ], stops: const [
+              .5,
+              .5
+            ])),
+        child: Column(
+            spacing: 6,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                  height: 27,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: const Color(0xff245bd4),
+                      borderRadius: BorderRadius.circular(7)),
+                  child: const Icon(Icons.music_note,
+                      color: Colors.white, size: 16)),
+              for (final ancho in [42.0, 32.0, 38.0])
+                Container(
+                    height: 5,
+                    width: ancho,
+                    decoration: BoxDecoration(
+                        color: const Color(0xff90a9d5),
+                        borderRadius: BorderRadius.circular(5)))
+            ]));
   }
 }
