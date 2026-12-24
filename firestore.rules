@@ -216,12 +216,10 @@ service cloud.firestore {
     // servidor, no algo que mande el cliente.
     match /reportesDeFalla/{reporteId} {
       allow read, update, delete: if false;
-      allow create: if request.resource.data.keys().hasOnly(['mensaje', 'imagenUrl', 'creadoEn'])
+      allow create: if request.resource.data.keys().hasOnly(['mensaje', 'creadoEn'])
         && request.resource.data.mensaje is string
         && request.resource.data.mensaje.size() > 0
         && request.resource.data.mensaje.size() <= 2000
-        && (!('imagenUrl' in request.resource.data)
-            || (request.resource.data.imagenUrl is string && request.resource.data.imagenUrl.size() <= 500))
         && request.resource.data.creadoEn == request.time;
     }
   }

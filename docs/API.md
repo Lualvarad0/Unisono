@@ -60,7 +60,7 @@ WhatsApp) — ver `EquipoRepository.generarCodigoUnico`.
 | `ejercicios/{id}` | `titulo`, `descripcion`, `autorUid`, `cancionId?`, `seccionEtiqueta?`, `completadoPorUids[]` | Cada integrante se agrega a `completadoPorUids` por su cuenta. |
 | `miembros/{id}` | `nombre`, `apellido`, `roles[]`, `uid?`, `fechaNacimiento?`, `telefono?`, `instrumento?`, `nivelInstrumento?`, `fotoUrl?`, `fcmToken?` | `uid=null` = perfil invitado sin reclamar (ver [Seguridad](SEGURIDAD.md)). `roles` es una lista de `lider`/`musico`/`cantante` — alguien puede tener varios. |
 | `favoritas/{uid}/canciones/{cancionId}` | `agregadaEn?` | **Personal**, no de equipo — ver nota abajo. `id` del documento es el mismo `Cancion.id` marcado. |
-| `reportesDeFalla/{id}` | `mensaje`, `imagenUrl?`, `creadoEn` | Raíz, no dentro de un equipo. Lo escribe la landing (`landing/`, sin login) — ver [Seguridad](SEGURIDAD.md#reportes-de-falla-desde-la-landing-sin-login). Solo creación, nadie lo puede leer de vuelta desde el cliente. |
+| `reportesDeFalla/{id}` | `mensaje`, `creadoEn` | Raíz, no dentro de un equipo. Lo escribe la landing (`landing/`, sin login) — ver [Seguridad](SEGURIDAD.md#reportes-de-falla-desde-la-landing-sin-login). Solo creación, nadie lo puede leer de vuelta desde el cliente. |
 
 > [!NOTE]
 > `favoritas` es la única subcolección de contenido que NO es
@@ -145,6 +145,7 @@ necesitar un trigger de Firestore).
 | `onModoEnVivoIniciado` | `onDocumentUpdated` en `equipos/{equipoId}/actividades/{actividadId}` | `cancionActivaId` pasa de vacío a tener valor → avisa a todo el equipo que arrancó la transmisión. |
 | `onSetlistEscrito` | `onDocumentWritten` en la misma ruta | Setlist nuevo o cambiado → avisa a todo el equipo. Si solo cambió el cantante asignado a una entrada existente, avisa solo a esa persona. |
 | `onMiembroSeUnioAlEquipo` | `onDocumentUpdated` en `equipos/{equipoId}/miembros/{miembroId}` | `uid` pasa de `null` a tener valor (alguien reclamó el perfil) → avisa al resto del equipo. |
+| `onReporteDeFalla` | `onDocumentCreated` en `reportesDeFalla/{reporteId}` | Manda el reporte por correo a la casilla del secreto `CORREO_REPORTES`, con la captura adjunta si hay. Límite global de 20 avisos por hora. |
 | `recordatorioAntesDelServicio` | `onSchedule`, cada 15 minutos | `collectionGroup('actividades')` busca en todos los equipos las que empiezan dentro de la próxima hora, y avisa una sola vez por actividad (`recordatoriosEnviados`). |
 
 Las cuatro de notificaciones mandan el push a través de

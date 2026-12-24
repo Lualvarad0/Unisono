@@ -531,6 +531,11 @@ incluyen credenciales ni archivos de configuración Firebase en el repo:
       dominio en Resend (**Domains → Add Domain**, agregando los
       registros DNS que te indique) y cambiá el remitente en
       `functions/correos.js` (`REMITENTE`) a una casilla de ese dominio.
+   4. Cargá la casilla que recibe los reportes de falla de la landing
+      (en modo de prueba tiene que ser la de tu cuenta de Resend):
+      ```bash
+      firebase functions:secrets:set CORREO_REPORTES
+      ```
 8. Si vas a desplegar reglas y funciones, ejecuta `firebase init` desde
    la raíz y selecciona Firestore, Functions y Storage en el asistente.
    Configura las reglas como `firestore.rules` y `storage.rules`, y la

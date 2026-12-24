@@ -12,7 +12,9 @@ const {
   plantillaBienvenida,
   plantillaBienvenidaEquipo,
   plantillaInvitacion,
+  plantillaReporteFalla,
 } = require("./correos");
+const { adjuntoDelReporte } = require("./reportes");
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -22,6 +24,10 @@ setGlobalOptions({ maxInstances: 10 });
 // Se carga con `firebase functions:secrets:set RESEND_API_KEY` — nunca
 // en texto plano en el repo. Ver README, "Correos transaccionales".
 const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
+
+// Casilla que recibe los reportes de falla. No es una clave, pero va como
+// secreto para que el correo personal no quede en un repo público.
+const CORREO_REPORTES = defineSecret("CORREO_REPORTES");
 
 /**
  * Manda una notificación a una lista de tokens FCM, en tandas de 500
@@ -304,6 +310,47 @@ exports.alCrearCuenta = onDocumentCreated(
       html: plantillaBienvenida(),
     });
     await event.data.ref.delete();
+  },
+);
+
+/**
+ * Llegó un reporte de falla desde la landing (sin login): avisa por correo
+ * a quien mantiene la app. El reporte queda siempre en Firestore; si se
+ * supera el límite o falla el envío, solo se pierde el aviso. El límite es
+ * global (no hay cuenta que identificar) para que un script no llene la
+ * casilla ni agote la cuota de Resend.
+ */
+exports.onReporteDeFalla = onDocumentCreated(
+  {
+    document: "reportesDeFalla/{reporteId}",
+    secrets: [RESEND_API_KEY, CORREO_REPORTES],
+    maxInstances: 2,
+  },
+  async (event) => {
+    const mensaje = event.data?.data()?.mensaje;
+    if (!mensaje) return;
+    const permitido = await intentosPermitidos("reportesDeFalla", {
+      maxIntentos: 20,
+      ventanaMs: 60 * 60 * 1000,
+    });
+    if (!permitido) {
+      logger.warn("Reporte de falla sin aviso: se superó el límite por hora");
+      return;
+    }
+    const { reporteId } = event.params;
+    let adjunto = null;
+    try {
+      adjunto = await adjuntoDelReporte(admin.storage().bucket(), reporteId);
+    } catch (error) {
+      logger.error("No se pudo leer la imagen del reporte", error);
+    }
+    await enviarCorreo({
+      apiKey: RESEND_API_KEY.value(),
+      to: CORREO_REPORTES.value().trim(),
+      subject: "Nuevo reporte de falla en Unísono",
+      html: plantillaReporteFalla({ mensaje, reporteId, conImagen: adjunto !== null }),
+      attachments: adjunto ? [adjunto] : [],
+    });
   },
 );
 

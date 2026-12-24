@@ -1,4 +1,5 @@
 const logger = require("firebase-functions/logger");
+const { escaparHtml } = require("./reportes");
 
 /**
  * Correos transaccionales con la marca de Unísono (logo + color de
@@ -136,6 +137,17 @@ function plantillaInvitacion({ nombreInvitado, nombreEquipo, codigo, rolTexto })
   return envoltorio({ tituloVisible: `Te invitaron a ${nombreEquipo}`, cuerpoHtml });
 }
 
+/** Aviso interno: llegó un reporte de falla desde la landing. */
+function plantillaReporteFalla({ mensaje, reporteId, conImagen }) {
+  const cuerpoHtml = `
+    <h1 style="margin:0 0 4px 0; font-size:20px; font-weight:700;">Nuevo reporte de falla</h1>
+    <p style="margin:16px 0 0 0; white-space:pre-wrap; word-break:break-word;">${escaparHtml(mensaje)}</p>
+    <p style="margin:20px 0 0 0; color:#5A5F6B; font-size:13px;">${conImagen ? "Trae una captura adjunta. " : ""}Lo mandó una persona sin identificar desde la página: no abras links ni compartas datos que pida el mensaje.</p>
+    <p style="margin:12px 0 0 0; color:#5A5F6B; font-size:13px;">Id en Firestore: ${escaparHtml(reporteId)}</p>
+  `;
+  return envoltorio({ tituloVisible: "Nuevo reporte de falla", cuerpoHtml });
+}
+
 /**
  * Manda un correo con Resend. Nunca tira: una falla acá (dominio sin
  * verificar, destinatario fuera del modo de prueba, red) solo queda
@@ -143,7 +155,7 @@ function plantillaInvitacion({ nombreInvitado, nombreEquipo, codigo, rolTexto })
  * unirse a un equipo, pedir recuperar contraseña), que ya completó lo
  * que de verdad importa antes de intentar el correo.
  */
-async function enviarCorreo({ apiKey, to, subject, html }) {
+async function enviarCorreo({ apiKey, to, subject, html, attachments }) {
   try {
     const respuesta = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -156,6 +168,7 @@ async function enviarCorreo({ apiKey, to, subject, html }) {
         to: [to],
         subject,
         html,
+        ...(attachments?.length ? { attachments } : {}),
       }),
     });
     if (!respuesta.ok) {
@@ -175,4 +188,5 @@ module.exports = {
   plantillaBienvenida,
   plantillaBienvenidaEquipo,
   plantillaInvitacion,
+  plantillaReporteFalla,
 };
