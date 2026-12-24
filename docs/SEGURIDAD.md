@@ -308,7 +308,5 @@ así que las versiones sí se actualizan unas sobre otras.
 ## 📣 Reportar un problema de seguridad
 
 > [!CAUTION]
-> Si encontrás una falla de seguridad, abrí un issue en el repositorio
-> describiéndolo — para algo sensible, contactá directo a quien
-> mantiene el proyecto en vez de publicar los detalles de explotación
-> en un issue público.
+> No publiques los detalles de una falla de seguridad en un issue. Seguí
+> los canales privados de la [política de seguridad](../SECURITY.md).
