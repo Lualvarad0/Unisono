@@ -147,6 +147,8 @@ necesitar un trigger de Firestore).
 | `onMiembroSeUnioAlEquipo` | `onDocumentUpdated` en `equipos/{equipoId}/miembros/{miembroId}` | `uid` pasa de `null` a tener valor (alguien reclamó el perfil) → avisa al resto del equipo. |
 | `onReporteDeFalla` | `onDocumentCreated` en `reportesDeFalla/{reporteId}` | Manda el reporte por correo a la casilla del secreto `CORREO_REPORTES`, con la captura adjunta si hay. Límite global de 20 avisos por hora. |
 | `recordatorioAntesDelServicio` | `onSchedule`, cada 15 minutos | `collectionGroup('actividades')` busca en todos los equipos las que empiezan dentro de la próxima hora, y avisa una sola vez por actividad (`recordatoriosEnviados`). |
+| `revisarNuevaVersion` | `onSchedule`, cada 15 minutos | Consulta la última versión en GitHub Releases y, si es más nueva y su APK ya se puede descargar, la guarda en `config/version`. |
+| `onNuevaVersionPublicada` | `onDocumentWritten` en `config/version` | Avisa por push a todos los equipos cuando cambia la versión. |
 
 Las cuatro de notificaciones mandan el push a través de
 `tokensDelEquipo(equipoId)`, que lee `fcmToken` de cada `Miembro` de ese

@@ -15,6 +15,7 @@ const {
   plantillaReporteFalla,
 } = require("./correos");
 const { adjuntoDelReporte } = require("./reportes");
+const { anunciarVersion, ultimaVersionPublicada } = require("./version");
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -528,9 +529,21 @@ exports.recordatorioAntesDelServicio = onSchedule("every 15 minutes", async () =
 });
 
 /**
- * Se dispara al editar a mano `config/version` desde Firebase Console
- * (ver `firestore.rules` — ese documento nunca lo escribe la app) al
- * publicar un release nuevo. Le pega a TODOS los dispositivos de TODOS
+ * Revisa si hay un release nuevo en GitHub y lo anota en
+ * `config/version`, lo que a su vez dispara `onNuevaVersionPublicada` y
+ * el banner de la app. Ver `version.js`.
+ */
+exports.revisarNuevaVersion = onSchedule("every 15 minutes", async () => {
+  const version = await ultimaVersionPublicada();
+  if (version && (await anunciarVersion(db, version))) {
+    logger.info("Versión nueva anunciada", { version });
+  }
+});
+
+/**
+ * Se dispara al cambiar `config/version` (lo escribe
+ * `revisarNuevaVersion`; ver `firestore.rules` — la app nunca lo
+ * escribe) al publicar un release nuevo. Le pega a TODOS los dispositivos de TODOS
  * los equipos (a diferencia de `tokensDelEquipo`, que es por equipo),
  * por eso usa `collectionGroup` sobre `miembros` en vez de la colección
  * de un equipo puntual.
@@ -554,7 +567,7 @@ exports.onNuevaVersionPublicada = onDocumentWritten("config/version", async (eve
     tokens,
     {
       title: "⬆️ Nueva actualización disponible",
-      body: despues.notas || `Ya podés actualizar Unísono a la versión ${version}.`,
+      body: despues.notas || `Ya puedes actualizar Unísono a la versión ${version}.`,
     },
     { tipo: "actualizacion_disponible", version },
   );

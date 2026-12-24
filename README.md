@@ -507,11 +507,15 @@ incluyen credenciales ni archivos de configuración Firebase en el repo:
    (`ApiException: 10`), con un mensaje genérico en la app.
 6. Para el aviso de "hay una versión nueva" (push + banner en la app,
    ver `ActualizacionService` y la Cloud Function
-   `onNuevaVersionPublicada`): al publicar un release, escribí a mano en
-   Firebase Console el documento `config/version` con los campos
-   `version` (igual al `version:` de `pubspec.yaml`, ej. `"0.3.0"`) y
-   `notas` (texto corto, opcional). Ese documento es de solo lectura
-   para la app (`firestore.rules`) — nunca se escribe desde el código.
+   `onNuevaVersionPublicada`) no hay que hacer nada a mano: la función
+   `revisarNuevaVersion` consulta GitHub Releases cada 15 minutos y,
+   cuando el APK de una versión más nueva ya se puede descargar, la
+   anota en `config/version` y se avisa a todos los usuarios. Si querés
+   que el banner muestre un texto propio, agregá después el campo
+   `notas` a ese documento desde Firebase Console (no vuelve a mandar el
+   push). El documento es de solo lectura para la app
+   (`firestore.rules`). Si usás tu propio repo, cambiá `REPO` en
+   `functions/version.js`.
 7. Correos transaccionales (recuperar contraseña, bienvenida al crear
    cuenta, bienvenida al equipo — ver `functions/correos.js`) se mandan
    con [Resend](https://resend.com), no con la plantilla de Firebase
