@@ -3,9 +3,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 /// Aviso de "hay una versión nueva" dentro de la app — ver
 /// `firestore.rules` (`config/version`, lectura pública) y la Cloud
-/// Function `onNuevaVersionPublicada`. El documento lo escribe a mano
-/// quien publica el release, desde Firebase Console: no hay ninguna
-/// pantalla ni botón en la app que lo escriba.
+/// Function `onNuevaVersionPublicada`. El documento lo escribe la
+/// función `revisarNuevaVersion` al detectar un release nuevo en GitHub:
+/// no hay ninguna pantalla ni botón en la app que lo escriba.
 ///
 /// Esto es el refuerzo "siempre visible" del aviso — el push que manda
 /// la Cloud Function depende de que el token FCM esté guardado y de que

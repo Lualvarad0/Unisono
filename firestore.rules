@@ -184,8 +184,8 @@ service cloud.firestore {
     // Última versión publicada de la app — ver ActualizacionService y
     // la Cloud Function `onNuevaVersionPublicada`. Lectura pública (ni
     // siquiera hace falta login para ver si hay una versión nueva) pero
-    // nunca se escribe desde el cliente: se actualiza a mano desde
-    // Firebase Console al publicar un release, nunca desde la app.
+    // nunca se escribe desde el cliente: lo actualiza la Cloud
+    // Function `revisarNuevaVersion` al publicarse un release.
     match /config/{docId} {
       allow read: if true;
       allow write: if false;
