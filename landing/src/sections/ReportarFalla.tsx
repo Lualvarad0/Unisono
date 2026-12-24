@@ -2,10 +2,18 @@ import { motion } from "framer-motion";
 import { AlertTriangle, ImagePlus, Loader2, Send, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { collection, doc, serverTimestamp, setDoc } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "../lib/firebase";
 
 const TAMANO_MAXIMO = 5 * 1024 * 1024;
+
+// Mismos formatos que acepta `storage.rules` (sin SVG: puede traer scripts).
+const EXTENSIONES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
 
 type Estado = "inactivo" | "enviando" | "enviado" | "error";
 
@@ -19,11 +27,11 @@ export function ReportarFalla() {
 
   const elegirImagen = (archivo: File | undefined) => {
     if (!archivo) return;
-    if (!archivo.type.startsWith("image/")) {
-      setError("Ese archivo no es una imagen.");
+    if (!(archivo.type in EXTENSIONES)) {
+      setError("Usá una imagen JPG, PNG, WebP o GIF.");
       return;
     }
-    if (archivo.size > TAMANO_MAXIMO) {
+    if (archivo.size >= TAMANO_MAXIMO) {
       setError("La imagen pesa más de 5 MB — probá con una más liviana.");
       return;
     }
@@ -50,17 +58,18 @@ export function ReportarFalla() {
     try {
       const reporteRef = doc(collection(db, "reportesDeFalla"));
 
-      let imagenUrl: string | undefined;
+      // Las reglas no dejan leer lo subido, así que no se pide la URL: la
+      // función que avisa por correo encuentra la imagen por el id.
       if (imagen) {
-        const extension = imagen.name.includes(".") ? imagen.name.split(".").pop() : "jpg";
-        const archivoRef = ref(storage, `reportes/${reporteRef.id}/imagen.${extension}`);
+        const archivoRef = ref(
+          storage,
+          `reportes/${reporteRef.id}/imagen.${EXTENSIONES[imagen.type]}`,
+        );
         await uploadBytes(archivoRef, imagen, { contentType: imagen.type });
-        imagenUrl = await getDownloadURL(archivoRef);
       }
 
       await setDoc(reporteRef, {
         mensaje: texto,
-        ...(imagenUrl ? { imagenUrl } : {}),
         creadoEn: serverTimestamp(),
       });
 
@@ -153,7 +162,7 @@ export function ReportarFalla() {
               <input
                 ref={inputArchivoRef}
                 type="file"
-                accept="image/*"
+                accept={Object.keys(EXTENSIONES).join(",")}
                 className="hidden"
                 onChange={(e) => elegirImagen(e.target.files?.[0])}
               />

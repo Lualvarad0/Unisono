@@ -234,15 +234,21 @@ el control de acceso acá es distinto al resto de la app:
   cliente).
 - **Campos validados en la regla, no solo en el formulario**:
   `mensaje` tiene que ser texto no vacío de hasta 2000 caracteres,
-  `imagenUrl` (si está) hasta 500, `hasOnly(...)` rechaza cualquier
-  campo de más, y `creadoEn == request.time` fuerza que la fecha la
-  ponga el servidor — nada de esto se puede falsificar mandando un
+  `hasOnly(...)` rechaza cualquier campo de más, y
+  `creadoEn == request.time` fuerza que la fecha la ponga el servidor — nada de esto se puede falsificar mandando un
   payload distinto al que arma el formulario.
 - **La imagen** (`storage.rules`, ruta `reportes/{id}/...`) exige
-  `< 5 MB` y `image/*`, sin lectura pública — cada reporte sube a su
+  `< 5 MB` y JPG, PNG, WebP o GIF (sin SVG, que puede traer scripts),
+  sin lectura pública ni reemplazo — cada reporte sube a su
   propio id (el mismo que el documento de Firestore, generado del lado
   del cliente antes de escribir ninguno de los dos), así que no hay
   forma de pisar ni listar lo que subió otra persona.
+- **Aviso por correo** (`onReporteDeFalla`): el texto se escapa antes de
+  ir al HTML y la imagen viaja adjunta, así que un reporte no puede meter
+  etiquetas. Una dirección escrita como texto sí puede aparecer: no abrir
+  links de un reporte. La casilla vive en el secreto
+  `CORREO_REPORTES`, nunca en el repo ni en la página. Hay un límite
+  global de 20 avisos por hora; los que lo superan quedan en Firestore.
 - **Lo que queda afuera a propósito**: sin reCAPTCHA/App Check, sin
   límite de cuántos reportes puede mandar la misma persona. Es un buzón
   público por diseño (cualquiera, sin cuenta, tiene que poder avisar una

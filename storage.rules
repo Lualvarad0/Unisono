@@ -30,9 +30,12 @@ service firebase.storage {
     // del reporte), así que no hay forma de pisar el archivo de otro
     // reporte ni de listar/leer lo que subieron otros.
     match /reportes/{reporteId}/{archivo} {
-      allow read, delete: if false;
-      allow write: if request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+      allow read, update, delete: if false;
+      // `resource == null`: en Storage, reemplazar un archivo también es
+      // `create`, así que hay que exigir que todavía no exista.
+      allow create: if resource == null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
     }
   }
 }
