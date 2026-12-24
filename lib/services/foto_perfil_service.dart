@@ -3,6 +3,20 @@ import 'dart:io';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 
+/// Tipo MIME de una imagen según sus primeros bytes. No se usa la
+/// extensión porque `image_picker` puede recomprimir a JPEG conservando el
+/// nombre original. Devuelve `null` si no es un formato conocido.
+String? tipoDeImagen(List<int> bytes) {
+  final cabecera = String.fromCharCodes(bytes.take(12));
+  if (cabecera.startsWith('\xFF\xD8\xFF')) return 'image/jpeg';
+  if (cabecera.startsWith('\x89PNG\r\n\x1A\n')) return 'image/png';
+  if (cabecera.startsWith('GIF8')) return 'image/gif';
+  if (cabecera.startsWith('RIFF') && cabecera.endsWith('WEBP')) {
+    return 'image/webp';
+  }
+  return null;
+}
+
 /// Elige y sube la foto de perfil a Firebase Storage — Firestore no es
 /// para archivos binarios, así que el documento del `Miembro` solo guarda
 /// la URL de descarga (`fotoUrl`), no la imagen en sí.
@@ -34,7 +48,14 @@ class FotoPerfilService {
     if (elegida == null) return null;
 
     final referencia = _storage.ref('perfiles/$uid/foto.jpg');
-    await referencia.putFile(File(elegida.path));
+    final archivo = File(elegida.path);
+    final cabecera = await archivo.openRead(0, 12).expand((b) => b).toList();
+    // Sin tipo explícito, Android sube el archivo como
+    // `application/octet-stream` — ver `perfiles` en `storage.rules`.
+    await referencia.putFile(
+      archivo,
+      SettableMetadata(contentType: tipoDeImagen(cabecera) ?? 'image/jpeg'),
+    );
     return referencia.getDownloadURL();
   }
 }
