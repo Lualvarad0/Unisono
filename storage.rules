@@ -15,11 +15,16 @@ service firebase.storage {
     // un archivo gigante (costo de almacenamiento) o algo que no fuera
     // una imagen (`FotoPerfilService` lo trata como imagen de todos
     // modos, mostrándolo roto en la UI).
+    //
+    // `application/octet-stream` es temporal: hasta la 0.3.11 la app sube
+    // la foto sin declarar el tipo y Android manda ese valor. Quitarlo
+    // cuando ya no queden instalaciones de esas versiones.
     match /perfiles/{uid}/{archivo} {
       allow read: if request.auth != null;
       allow write: if request.auth != null && request.auth.uid == uid
         && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+        && (request.resource.contentType.matches('image/.*')
+          || request.resource.contentType == 'application/octet-stream');
     }
 
     // Imagen adjunta a un reporte de falla desde la landing (sin login:

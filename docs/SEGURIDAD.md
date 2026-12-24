@@ -218,7 +218,10 @@ falla real, ya corregida).
 `storage.rules`: un archivo por persona
 (`perfiles/{uid}/foto.jpg`) — cualquiera logueado puede verlas, pero solo
 el dueño de esa cuenta puede subir o reemplazar la suya
-(`request.auth.uid == uid`).
+(`request.auth.uid == uid`). Exige `< 5 MB` y `image/*`. De forma
+temporal también acepta `application/octet-stream`: hasta la 0.3.11 la
+app sube la foto sin declarar su tipo. Hay que quitarlo cuando ya no
+queden instalaciones de esas versiones.
 
 ## 📮 Reportes de falla desde la landing (sin login)
 
